@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormState, useFormStatus } from "react-dom";
 import { composeAction, replyAction, saveSignatureAction, type InboxFormState } from "@/app/actions/inbox";
@@ -59,13 +59,27 @@ function SendButton({ label }: { label: string }) {
   );
 }
 
+/** After a successful send, open the thread (client side; a server redirect broke useFormState). */
+function useSentRedirect(state: InboxFormState | undefined, form: React.RefObject<HTMLFormElement>) {
+  const router = useRouter();
+  useEffect(() => {
+    if (state?.ok && state.threadId) {
+      form.current?.reset();
+      router.push("/admin/inbox/" + state.threadId + "?sent=1");
+      router.refresh();
+    }
+  }, [state?.sentAt]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 const fileInput =
   "block w-full max-w-[420px] text-[13px] text-slate file:mr-3 file:rounded-full file:border-0 file:bg-white/10 file:px-4 file:py-2 file:text-[12px] file:font-medium file:text-white hover:file:bg-white/15";
 
 export function ReplyForm({ threadId, to, from }: { threadId: string; to: string; from: string }) {
   const [state, action] = useFormState<InboxFormState, FormData>(replyAction, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  useSentRedirect(state, formRef);
   return (
-    <form action={action} className="grid gap-4">
+    <form ref={formRef} action={action} className="grid gap-4">
       <input type="hidden" name="threadId" value={threadId} />
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -86,15 +100,17 @@ export function ReplyForm({ threadId, to, from }: { threadId: string; to: string
         <SendButton label="Send reply" />
       </div>
       <p className="hint !mt-0">Sends from {from}. Your signature and the quoted message are added automatically. Attachments up to 9 MB in total.</p>
-      {state.error && <p className="error !mt-0">{state.error}</p>}
+      {state?.error && <p className="error !mt-0">{state.error}</p>}
     </form>
   );
 }
 
 export function ComposeForm({ from, to, subject }: { from: string; to: string; subject: string }) {
   const [state, action] = useFormState<InboxFormState, FormData>(composeAction, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  useSentRedirect(state, formRef);
   return (
-    <form action={action} className="grid gap-5">
+    <form ref={formRef} action={action} className="grid gap-5">
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label htmlFor="c-to" className="label">To</label>
@@ -118,7 +134,7 @@ export function ComposeForm({ from, to, subject }: { from: string; to: string; s
         <SendButton label="Send email" />
       </div>
       <p className="hint !mt-0">Sends from {from} through Postmark. Your signature is added automatically.</p>
-      {state.error && <p className="error !mt-0">{state.error}</p>}
+      {state?.error && <p className="error !mt-0">{state.error}</p>}
     </form>
   );
 }
@@ -130,8 +146,8 @@ export function SignatureForm({ current }: { current: string }) {
       <textarea name="signature" rows={4} defaultValue={current} className="field field-textarea font-mono text-[13px]" aria-label="Email signature" />
       <div className="flex items-center gap-3 flex-wrap">
         <SaveButton />
-        {state.ok && <span className="text-[13px] text-ok">{state.message}</span>}
-        {state.error && <span className="text-[13px] text-danger">{state.error}</span>}
+        {state?.ok && <span className="text-[13px] text-ok">{state.message}</span>}
+        {state?.error && <span className="text-[13px] text-danger">{state.error}</span>}
       </div>
     </form>
   );

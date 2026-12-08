@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireAdmin, audit } from "@/lib/auth";
 import { sendFromInbox, setSignature, type OutFile } from "@/lib/mailbox";
 
-export type InboxFormState = { ok?: boolean; error?: string; message?: string };
+export type InboxFormState = { ok?: boolean; error?: string; message?: string; threadId?: string; sentAt?: number };
 
 async function filesFrom(fd: FormData): Promise<OutFile[]> {
   const out: OutFile[] = [];
@@ -26,7 +26,7 @@ export async function replyAction(_: InboxFormState, fd: FormData): Promise<Inbo
   const r = await sendFromInbox({ threadId, to: field(fd, "to"), cc: field(fd, "cc"), text: field(fd, "text"), files: await filesFrom(fd), userId: u.id });
   if (!r.ok) return { error: r.error };
   revalidatePath("/admin/inbox", "layout");
-  redirect("/admin/inbox/" + r.threadId + "?sent=1");
+  return { ok: true, threadId: r.threadId, sentAt: Date.now() };
 }
 
 export async function composeAction(_: InboxFormState, fd: FormData): Promise<InboxFormState> {
@@ -36,7 +36,7 @@ export async function composeAction(_: InboxFormState, fd: FormData): Promise<In
   const r = await sendFromInbox({ threadId: null, to: field(fd, "to"), cc: field(fd, "cc"), subject, text: field(fd, "text"), files: await filesFrom(fd), userId: u.id });
   if (!r.ok) return { error: r.error };
   revalidatePath("/admin/inbox", "layout");
-  redirect("/admin/inbox/" + r.threadId + "?sent=1");
+  return { ok: true, threadId: r.threadId, sentAt: Date.now() };
 }
 
 const MOVES: Record<string, MailFolder> = { archive: "ARCHIVED", inbox: "INBOX", spam: "SPAM", trash: "TRASH" };
