@@ -1,0 +1,9 @@
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  // Media is served from local storage via /media/[...path]; sharp is not required on the cPanel host.
+  images: { unoptimized: true },
+  poweredByHeader: false,
+  experimental: { serverComponentsExternalPackages: ["@prisma/client", "bcryptjs", "exceljs"] },
+  eslint: { ignoreDuringBuilds: false },
+};
+export default nextConfig;

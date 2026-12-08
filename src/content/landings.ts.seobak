@@ -1,0 +1,122 @@
+import type { CatalogFilters } from "@/lib/catalog";
+
+export type Landing = {
+  slug: string;
+  title: string;
+  metaTitle: string;
+  description: string;
+  lede: string;
+  filters: CatalogFilters;
+  lockType?: string;
+  sections: { h: string; p: string[] }[];
+  related: [string, string][];
+};
+
+const sapphireBasics = {
+  h: "How sapphire listings are described here",
+  p: [
+    "Every stone is described from the supplier's data row: weight in carats to two or three decimals, length, width and depth in millimetres, shape, colour, clarity, transparency, cut quality and a standardized treatment value. Where a laboratory report is attached we show the lab and report number and mark the treatment as documented. Where it is not, the treatment is labelled supplier-reported, and that includes any claim of unheated.",
+    "Origin works the same way. Sri Lanka, Madagascar, Myanmar and other countries are recorded as declared by the supplier unless a report specifically supports a geographic origin conclusion. We do not describe stones as verified origin without that document.",
+  ],
+};
+
+export const landings: Landing[] = [
+  {
+    slug: "sapphires",
+    title: "Sapphires for the trade",
+    metaTitle: "Sapphires for jewelry retailers",
+    description: "Browse reviewed sapphire listings from Sri Lankan suppliers with carats, millimetres, treatment, origin and certificate status. Trade prices for approved retailers.",
+    lede: "Loose sapphires from reviewed suppliers, each with five photos, a video and a checked data row. Filter by treatment, origin, shape and carat weight.",
+    filters: {},
+    lockType: "sapphire",
+    sections: [
+      sapphireBasics,
+      { h: "Blue, padparadscha, yellow, pink and fancy colours", p: ["Sapphire is the trade name for corundum in any colour other than red. Sri Lankan production is known for blue in light to medium tones, padparadscha in pink-orange, yellow, and a range of pinks and purples. The colour field on each listing carries the supplier's own description; the photos and video are there so you can judge saturation and windowing yourself."] },
+      { h: "Buying through the platform", p: ["Approved retail accounts see a price per stone at their own account rate and can reserve directly from the listing or through the API. A reservation holds the stone in our database immediately and is confirmed by the supplier before it becomes an order. Nothing is guaranteed in stock until that confirmation."] },
+    ],
+    related: [["/ceylon-sapphires", "Ceylon sapphires"], ["/unheated-sapphires", "Unheated sapphires"], ["/wholesale-sapphires", "Wholesale sapphires"], ["/rubies", "Rubies"]],
+  },
+  {
+    slug: "rubies",
+    title: "Rubies for the trade",
+    metaTitle: "Rubies for jewelry retailers",
+    description: "Reviewed ruby listings with weight, dimensions, treatment and certificate status from Sri Lankan and regional suppliers. Trade pricing on approval.",
+    lede: "Loose rubies from reviewed suppliers. Treatment is shown as heated, unheated, fracture filled or not stated, with the evidence labelled.",
+    filters: {},
+    lockType: "ruby",
+    sections: [
+      { h: "What counts as a ruby", p: ["Ruby is red corundum. The boundary between deep pink sapphire and ruby is a matter of grading practice and varies between laboratories, so a listing's variety is the supplier's declaration unless a report is attached that names the stone as ruby. Colour terms such as pigeon blood are supplier descriptions and are not implied to be laboratory grades unless the report says so."] },
+      { h: "Treatment matters more than usual", p: ["Heating is common and accepted; lead-glass fracture filling changes durability and value significantly. Both are standardized values on every listing. Any listing with fracture filling is labelled as such in the catalog, the detail page, and the API."] },
+    ],
+    related: [["/wholesale-rubies", "Wholesale rubies"], ["/sapphires", "Sapphires"], ["/sri-lankan-gemstones", "Sri Lankan gemstones"]],
+  },
+  {
+    slug: "ceylon-sapphires",
+    title: "Ceylon sapphires",
+    metaTitle: "Ceylon sapphires from Sri Lankan suppliers",
+    description: "Sapphires declared as Sri Lankan origin by suppliers in Ratnapura, Elahera and other producing areas, with treatment and certificate status on every listing.",
+    lede: "Ceylon is the historical trade name for Sri Lanka. Listings here are declared as Sri Lankan origin by the supplier, and marked as documented only when a laboratory report supports it.",
+    filters: { origin: "Sri Lanka" },
+    lockType: "sapphire",
+    sections: [
+      { h: "Where Sri Lankan sapphires come from", p: ["Most production is alluvial, worked from gem gravels in and around Ratnapura, Elahera, Balangoda and other districts in the wet zone. Stones are typically cut locally, which is why many listings carry native or good cut quality values rather than precision cuts."] },
+      { h: "Origin on the listing", p: ["The origin field records what the supplier declared, plus a region where they gave one. Because origin determination is a laboratory opinion based on inclusions and trace elements, we only display the lab-documented label when a report is attached and names an origin. Without it, the listing says supplier-declared, and so does the API."] },
+    ],
+    related: [["/sapphires", "All sapphires"], ["/unheated-sapphires", "Unheated sapphires"], ["/sri-lankan-gemstones", "Sri Lankan gemstones"]],
+  },
+  {
+    slug: "unheated-sapphires",
+    title: "Unheated sapphires",
+    metaTitle: "Unheated sapphires with evidence labelled",
+    description: "Sapphires listed as unheated. Each listing shows whether the claim is supplier-reported or supported by an attached laboratory report.",
+    lede: "Unheated is a claim that needs a document. Listings below carry the value UNHEATED from the supplier; those with a report attached are labelled documented, the rest supplier-reported.",
+    filters: { treatment: "UNHEATED" },
+    lockType: "sapphire",
+    sections: [
+      { h: "Why the label matters", p: ["Heat treatment is permanent, stable and widely accepted, but an unheated stone of comparable colour usually commands a premium. Because heating can be subtle, the trade relies on laboratory testing to state 'no indications of heating'. We never convert a supplier's unheated value into a documented claim on their behalf."] },
+      { h: "Reading the certificate field", p: ["When a listing shows a lab and report number, the report link is available on the detail page and in the API response. Check the report's own wording; some labs use different phrasing for heat, and a report can predate later treatment."] },
+    ],
+    related: [["/sapphires", "All sapphires"], ["/ceylon-sapphires", "Ceylon sapphires"], ["/learn", "Treatment basics"]],
+  },
+  {
+    slug: "wholesale-sapphires",
+    title: "Wholesale sapphires",
+    metaTitle: "Wholesale sapphires for retailers and e-commerce",
+    description: "Buy loose sapphires at trade prices through a reviewed catalog and API. One account price per stone, reservations that cannot double-book, supplier confirmation before order.",
+    lede: "Trade pricing on reviewed sapphire inventory, with a portal and API built for jewelers who list stones on their own sites.",
+    filters: {},
+    lockType: "sapphire",
+    sections: [
+      { h: "How wholesale pricing works here", p: ["Suppliers set a confidential price to the platform. Your account sees a single sell price per stone, in US dollars, per stone rather than per carat, calculated from a documented markup. The price shown at the moment you reserve is snapshotted; later supplier changes do not alter a reservation or order."] },
+      { h: "Reservations and stock", p: ["The catalog reflects supplier sheets that are refreshed about hourly plus every reservation and order recorded on the platform. A stone marked available is available to reserve; it is not a guarantee of physical possession until the supplier confirms your reservation, which is why the order step comes after confirmation."] },
+    ],
+    related: [["/for-retailers", "For retailers"], ["/gemstone-api", "Gemstone API"], ["/wholesale-rubies", "Wholesale rubies"]],
+  },
+  {
+    slug: "wholesale-rubies",
+    title: "Wholesale rubies",
+    metaTitle: "Wholesale rubies for retailers and e-commerce",
+    description: "Loose rubies at trade prices through a reviewed catalog and API, with treatment and certificate status labelled on every listing.",
+    lede: "Trade pricing on reviewed ruby inventory, with treatment evidence labelled so you can price and describe stones correctly to your own customers.",
+    filters: {},
+    lockType: "ruby",
+    sections: [
+      { h: "Pricing and reservations", p: ["Your account sees one sell price per stone. Reservations lock the stone on the platform at once, and the supplier confirms before it becomes an order. Fracture-filled stones are always labelled as such; check the treatment value before quoting to a customer."] },
+    ],
+    related: [["/rubies", "All rubies"], ["/for-retailers", "For retailers"], ["/gemstone-api", "Gemstone API"]],
+  },
+  {
+    slug: "sri-lankan-gemstones",
+    title: "Sri Lankan gemstones",
+    metaTitle: "Sri Lankan gemstones from reviewed suppliers",
+    description: "Sapphires, rubies and, as suppliers join, spinel and other Sri Lankan gemstones, listed in a standard format with treatment and origin evidence labelled.",
+    lede: "The network begins with sapphire and ruby suppliers in Sri Lanka and will extend to spinel and other varieties as suppliers are reviewed. Everything below is declared Sri Lankan origin by its supplier.",
+    filters: { origin: "Sri Lanka" },
+    sections: [
+      { h: "A single format for every supplier", p: ["Suppliers in Sri Lanka typically manage stock in notebooks, WhatsApp albums or personal spreadsheets. The platform gives each of them one template with fixed column names, allowed values and validation, so a retailer can compare a stone from Ratnapura with one from Elahera on the same fields."] },
+    ],
+    related: [["/sapphires", "Sapphires"], ["/rubies", "Rubies"], ["/for-suppliers", "For suppliers"]],
+  },
+];
+
+export const landingBySlug = (slug: string) => landings.find((l) => l.slug === slug);

@@ -1,0 +1,774 @@
+// Gemstone Supply Network - canonical data model
+// Provider: MySQL (MariaDB 10.6 on server2). Money is Decimal(12,2) USD. Timestamps are UTC.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ---------- Identity & organizations ----------
+
+enum OrgType {
+  PLATFORM
+  SUPPLIER
+  RETAILER
+}
+
+enum OrgStatus {
+  APPLICANT
+  APPROVED
+  SUSPENDED
+  REJECTED
+}
+
+enum UserRole {
+  SUPERADMIN
+  OPS
+  SUPPLIER
+  RETAILER
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model Organization {
+  id              String     @id @default(cuid())
+  type            OrgType
+  status          OrgStatus  @default(APPLICANT)
+  name            String
+  slug            String     @unique
+  legalName       String?
+  country         String?
+  city            String?
+  website         String?
+  contactName     String?
+  contactEmail    String?
+  contactPhone    String?
+  applicationJson Json?
+  reviewNotes     String?    @db.Text
+  approvedAt      DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  memberships   OrganizationMembership[]
+  feeds         SupplierFeed[]
+  gemstones     Gemstone[]        @relation("SupplierGemstones")
+  holds         AvailabilityHold[]
+  orders        Order[]
+  apiKeys       ApiCredential[]
+  webhooks      WebhookEndpoint[]
+  pricingRules  PricingRule[]
+  priceSnapshots PriceSnapshot[]
+  supplierProfile SupplierProfile?
+  retailerProfile RetailerProfile?
+  mailThreads     MailThread[]
+
+  @@index([type, status])
+}
+
+model SupplierProfile {
+  orgId              String       @id
+  org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  specialties        String?      // e.g. "sapphire, ruby"
+  yearsInBusiness    Int?
+  sellsOtherChannels Boolean      @default(true)
+  commissionPct      Decimal?     @db.Decimal(5, 2)
+  payoutNotes        String?      @db.Text
+}
+
+model RetailerProfile {
+  orgId          String       @id
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  businessType   String?
+  taxId          String?
+  platform       String?      // Shopify, custom, etc.
+  monthlyVolume  String?
+  verifiedAt     DateTime?
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         UserRole
+  status       String    @default("ACTIVE")
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  memberships OrganizationMembership[]
+  sessions    Session[]
+  audits      AuditEvent[]
+}
+
+model OrganizationMembership {
+  id        String         @id @default(cuid())
+  userId    String
+  orgId     String
+  role      MembershipRole @default(MEMBER)
+  createdAt DateTime       @default(now())
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org       Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+  @@index([orgId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  ip        String?
+  userAgent String?  @db.Text
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------- Supplier feeds ----------
+
+enum FeedSourceType {
+  CSV_URL
+  GOOGLE_SHEET
+  FIXTURE
+}
+
+enum FeedStatus {
+  PENDING
+  ACTIVE
+  PAUSED
+  ERROR
+}
+
+enum SyncTrigger {
+  SCHEDULED
+  MANUAL
+}
+
+enum SyncStatus {
+  RUNNING
+  SUCCESS
+  PARTIAL
+  FAILED
+}
+
+model SupplierFeed {
+  id              String         @id @default(cuid())
+  orgId           String
+  org             Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name            String
+  sourceType      FeedSourceType
+  sourceUrl       String?        @db.Text
+  sheetId         String?
+  tabName         String?
+  schemaVersion   String         @default("1.0")
+  status          FeedStatus     @default(PENDING)
+  syncIntervalMin Int            @default(60)
+  lastRunAt       DateTime?
+  lastSuccessAt   DateTime?
+  lastError       String?        @db.Text
+  lockedAt        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  runs FeedSyncRun[]
+  rows SourceInventoryRow[]
+
+  @@index([status])
+}
+
+model FeedSyncRun {
+  id               String      @id @default(cuid())
+  feedId           String
+  feed             SupplierFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  trigger          SyncTrigger
+  status           SyncStatus  @default(RUNNING)
+  startedAt        DateTime    @default(now())
+  endedAt          DateTime?
+  sourceHash       String?
+  rowsSeen         Int         @default(0)
+  added            Int         @default(0)
+  updated          Int         @default(0)
+  unchanged        Int         @default(0)
+  quarantined      Int         @default(0)
+  missing          Int         @default(0)
+  errorSummary     String?     @db.Text
+  diffJson         Json?
+
+  @@index([feedId, startedAt])
+}
+
+enum RowStatus {
+  VALID
+  INVALID
+  MISSING
+}
+
+model SourceInventoryRow {
+  id               String       @id @default(cuid())
+  feedId           String
+  feed             SupplierFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  supplierSku      String
+  rowNumber        Int?
+  rawJson          Json
+  rowHash          String
+  status           RowStatus    @default(VALID)
+  validationErrors Json?
+  firstSeenAt      DateTime     @default(now())
+  lastSeenAt       DateTime     @default(now())
+  lastImportedAt   DateTime?
+  missingSince     DateTime?
+
+  @@unique([feedId, supplierSku])
+}
+
+// ---------- Gemstones ----------
+
+enum Treatment {
+  UNHEATED
+  HEATED
+  DIFFUSION_TREATED
+  FRACTURE_FILLED
+  OTHER
+  UNKNOWN
+}
+
+enum SupplierAvailability {
+  AVAILABLE
+  ON_HOLD
+  SOLD
+  WITHDRAWN
+}
+
+enum ListingState {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum AvailabilityState {
+  AVAILABLE
+  PENDING_SUPPLIER_CONFIRMATION
+  CONFIRMED_RESERVED
+  ORDERED
+  SOLD
+  UNAVAILABLE
+}
+
+enum OriginEvidence {
+  SUPPLIER_DECLARED
+  LAB_DOCUMENTED
+}
+
+model Gemstone {
+  id                   String               @id @default(cuid())
+  publicId             String               @unique // opaque, used in API/URLs
+  slug                 String               @unique
+  supplierOrgId        String
+  supplier             Organization         @relation("SupplierGemstones", fields: [supplierOrgId], references: [id])
+  supplierSku          String
+  gemstoneType         String               // sapphire, ruby, spinel...
+  variety              String?
+  species              String?
+  originCountry        String?
+  originRegion         String?
+  originEvidence       OriginEvidence       @default(SUPPLIER_DECLARED)
+  shape                String?
+  caratWeight          Decimal?             @db.Decimal(8, 3)
+  lengthMm             Decimal?             @db.Decimal(6, 2)
+  widthMm              Decimal?             @db.Decimal(6, 2)
+  depthMm              Decimal?             @db.Decimal(6, 2)
+  color                String?
+  colorDescription     String?
+  clarity              String?
+  transparency         String?
+  cutQuality           String?
+  treatment            Treatment            @default(UNKNOWN)
+  treatmentDetails     String?              @db.Text
+  certificationLab     String?
+  certificateNumber    String?
+  certificateUrl       String?              @db.Text
+  supplierPriceUsd     Decimal?             @db.Decimal(12, 2) // CONFIDENTIAL: never exposed to retailers/public
+  supplierAvailability SupplierAvailability @default(AVAILABLE)
+  quantity             Int                  @default(1)
+  description          String?              @db.Text
+  supplierUpdatedAt    DateTime?
+  listingState         ListingState         @default(DRAFT)
+  availabilityState    AvailabilityState    @default(UNAVAILABLE)
+  mediaComplete        Boolean              @default(false)
+  mediaException       Boolean              @default(false)
+  mediaExceptionNote   String?
+  validationErrors     Json?
+  sourceMissingSince   DateTime?
+  lastSyncedAt         DateTime?
+  platformUpdatedAt    DateTime             @default(now())
+  reviewNotes          String?              @db.Text
+  publishedAt          DateTime?            // first time approved; used by /changes to emit delist events
+  changeSeq            BigInt               @default(0) // monotonic cursor for /changes
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  media          GemstoneMedia[]
+  holds          AvailabilityHold[]
+  events         InventoryEvent[]
+  priceSnapshots PriceSnapshot[]
+  pricingRules   PricingRule[]
+  orderItems     OrderItem[]
+
+  @@unique([supplierOrgId, supplierSku])
+  @@index([listingState, availabilityState])
+  @@index([gemstoneType, originCountry])
+  @@index([changeSeq])
+}
+
+enum MediaKind {
+  PHOTO
+  VIDEO
+}
+
+enum MediaStatus {
+  PENDING
+  APPROVED
+  FAILED
+  REJECTED
+}
+
+model GemstoneMedia {
+  id          String      @id @default(cuid())
+  gemstoneId  String
+  gemstone    Gemstone    @relation(fields: [gemstoneId], references: [id], onDelete: Cascade)
+  kind        MediaKind
+  slot        Int
+  sourceUrl   String      @db.Text
+  storagePath String?
+  mimeType    String?
+  bytes       Int?
+  width       Int?
+  height      Int?
+  status      MediaStatus @default(PENDING)
+  error       String?     @db.Text
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([gemstoneId, kind, slot])
+}
+
+model InventoryEvent {
+  id         String   @id @default(cuid())
+  gemstoneId String
+  gemstone   Gemstone @relation(fields: [gemstoneId], references: [id], onDelete: Cascade)
+  type       String
+  fromState  String?
+  toState    String?
+  actorType  String   // USER | API | SYSTEM
+  actorId    String?
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([gemstoneId, createdAt])
+}
+
+// ---------- Pricing ----------
+
+enum PricingScope {
+  GLOBAL
+  CATEGORY
+  GEMSTONE
+  RETAILER
+  NEGOTIATED
+}
+
+model PricingRule {
+  id            String        @id @default(cuid())
+  scope         PricingScope
+  retailerOrgId String?
+  retailer      Organization? @relation(fields: [retailerOrgId], references: [id])
+  gemstoneId    String?
+  gemstone      Gemstone?     @relation(fields: [gemstoneId], references: [id])
+  category      String?       // gemstoneType
+  markupPct     Decimal       @db.Decimal(6, 3) // 35.000 = +35%
+  fixedSellUsd  Decimal?      @db.Decimal(12, 2) // negotiated quotes
+  effectiveFrom DateTime      @default(now())
+  effectiveTo   DateTime?
+  active        Boolean       @default(true)
+  reason        String?       @db.Text
+  createdBy     String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([scope, active])
+}
+
+model PriceSnapshot {
+  id               String        @id @default(cuid())
+  gemstoneId       String
+  gemstone         Gemstone      @relation(fields: [gemstoneId], references: [id])
+  retailerOrgId    String?
+  retailer         Organization? @relation(fields: [retailerOrgId], references: [id])
+  supplierPriceUsd Decimal       @db.Decimal(12, 2)
+  markupPct        Decimal       @db.Decimal(6, 3)
+  sellPriceUsd     Decimal       @db.Decimal(12, 2)
+  ruleId           String?
+  ruleScope        String
+  context          String        // QUOTE | RESERVATION | ORDER
+  createdAt        DateTime      @default(now())
+
+  holds AvailabilityHold[]
+  items OrderItem[]
+
+  @@index([gemstoneId, createdAt])
+}
+
+// ---------- Holds & orders ----------
+
+enum HoldStatus {
+  PENDING_SUPPLIER_CONFIRMATION
+  CONFIRMED
+  EXPIRED
+  REJECTED
+  CANCELLED
+  CONVERTED
+}
+
+model AvailabilityHold {
+  id              String        @id @default(cuid())
+  publicId        String        @unique
+  gemstoneId      String
+  gemstone        Gemstone      @relation(fields: [gemstoneId], references: [id])
+  retailerOrgId   String
+  retailer        Organization  @relation(fields: [retailerOrgId], references: [id])
+  status          HoldStatus    @default(PENDING_SUPPLIER_CONFIRMATION)
+  idempotencyKey  String?       @unique
+  priceSnapshotId String
+  priceSnapshot   PriceSnapshot @relation(fields: [priceSnapshotId], references: [id])
+  sellPriceUsd    Decimal       @db.Decimal(12, 2)
+  expiresAt       DateTime
+  confirmedAt     DateTime?
+  releasedAt      DateTime?
+  notes           String?       @db.Text
+  sandbox         Boolean       @default(false)
+  createdBy       String?       // user id or api key id
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  order Order?
+
+  @@index([gemstoneId, status])
+  @@index([retailerOrgId, status])
+}
+
+enum OrderStatus {
+  PLACED
+  CONFIRMED
+  FULFILLING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model Order {
+  id             String       @id @default(cuid())
+  publicId       String       @unique
+  retailerOrgId  String
+  retailer       Organization @relation(fields: [retailerOrgId], references: [id])
+  holdId         String?      @unique
+  hold           AvailabilityHold? @relation(fields: [holdId], references: [id])
+  status         OrderStatus  @default(PLACED)
+  idempotencyKey String?      @unique
+  sandbox        Boolean      @default(false)
+  subtotalUsd    Decimal      @db.Decimal(12, 2)
+  currency       String       @default("USD")
+  shippingJson   Json?
+  trackingJson   Json?
+  notes          String?      @db.Text
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  items OrderItem[]
+
+  @@index([retailerOrgId, status])
+}
+
+model OrderItem {
+  id              String        @id @default(cuid())
+  orderId         String
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  gemstoneId      String
+  gemstone        Gemstone      @relation(fields: [gemstoneId], references: [id])
+  priceSnapshotId String
+  priceSnapshot   PriceSnapshot @relation(fields: [priceSnapshotId], references: [id])
+  sellPriceUsd    Decimal       @db.Decimal(12, 2)
+  quantity        Int           @default(1)
+}
+
+// ---------- API access ----------
+
+model ApiCredential {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name       String
+  keyPrefix  String       // first 10 chars, displayable
+  keyHash    String       @unique
+  scopes     String       // comma separated: catalog:read,reservations:write,orders:write
+  sandbox    Boolean      @default(false)
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdBy  String?
+  createdAt  DateTime     @default(now())
+
+  @@index([orgId])
+}
+
+model WebhookEndpoint {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  url        String       @db.Text
+  secret     String       // stored encrypted at app layer
+  events     String       // comma separated
+  active     Boolean      @default(true)
+  createdAt  DateTime     @default(now())
+  deliveries WebhookDelivery[]
+}
+
+model WebhookDelivery {
+  id           String          @id @default(cuid())
+  endpointId   String
+  endpoint     WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  eventType    String
+  payload      Json
+  attempts     Int             @default(0)
+  status       String          @default("QUEUED")
+  lastStatus   Int?
+  lastError    String?         @db.Text
+  nextAttempt  DateTime?
+  deliveredAt  DateTime?
+  createdAt    DateTime        @default(now())
+
+  @@index([status, nextAttempt])
+}
+
+// ---------- Platform ----------
+
+model JobQueue {
+  id        String    @id @default(cuid())
+  type      String
+  payload   Json
+  status    String    @default("QUEUED") // QUEUED | RUNNING | DONE | FAILED
+  runAt     DateTime  @default(now())
+  attempts  Int       @default(0)
+  maxAttempts Int     @default(3)
+  lockedAt  DateTime?
+  lockedBy  String?
+  lastError String?   @db.Text
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status, runAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  targetType String?
+  targetId   String?
+  meta       Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model CmsPage {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  metaTitle   String?
+  metaDesc    String?
+  bodyMd      String   @db.LongText
+  published   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ---------- Analytics ----------
+
+// Listing views per stone per UTC day (no FK; written with an atomic upsert by /api/track/view).
+model GemstoneViewDaily {
+  gemstoneId String
+  viewDate   DateTime @db.Date
+  views      Int      @default(0)
+  tradeViews Int      @default(0)
+
+  @@id([gemstoneId, viewDate])
+  @@index([viewDate])
+}
+
+// ---------- In-house inbox (hello@) ----------
+
+enum MailFolder {
+  INBOX
+  ARCHIVED
+  SPAM
+  SYSTEM
+  TRASH
+}
+
+enum MailDirection {
+  IN
+  OUT
+}
+
+model MailThread {
+  id           String        @id @default(cuid())
+  subject      String        @db.VarChar(400)
+  contactEmail String        @db.VarChar(190)
+  contactName  String?       @db.VarChar(190)
+  orgId        String?
+  org          Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  folder       MailFolder    @default(INBOX)
+  unread       Int           @default(0)
+  starred      Boolean       @default(false)
+  msgCount     Int           @default(0)
+  snippet      String?       @db.VarChar(300)
+  lastAt       DateTime      @default(now())
+  lastDir      MailDirection @default(IN)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  messages     MailMessage[]
+
+  @@index([folder, lastAt])
+  @@index([contactEmail])
+  @@index([orgId])
+}
+
+model MailMessage {
+  id            String        @id @default(cuid())
+  threadId      String
+  thread        MailThread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  direction     MailDirection
+  externalId    String?       @unique @db.VarChar(100)
+  messageId     String?       @db.VarChar(255)
+  inReplyTo     String?       @db.Text
+  refs          String?       @db.Text
+  fromEmail     String        @db.VarChar(190)
+  fromName      String?       @db.VarChar(190)
+  toJson        Json?
+  ccJson        Json?
+  subject       String        @db.VarChar(400)
+  textBody      String?       @db.MediumText
+  htmlBody      String?       @db.MediumText
+  strippedReply String?       @db.MediumText
+  attachments   Json?
+  spamScore     Decimal?      @db.Decimal(6, 2)
+  status        String        @default("received") @db.VarChar(20)
+  error         String?       @db.VarChar(400)
+  sentById      String?
+  msgDate       DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+
+  @@index([threadId])
+  @@index([messageId])
+}
+
+// ---------- AI agent (SEO, AEO, writing, research) and site chat ----------
+
+enum AiStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  REJECTED
+}
+
+model AiContent {
+  id          String    @id @default(cuid())
+  kind        String    @db.VarChar(40)
+  targetId    String    @db.VarChar(190)
+  status      AiStatus  @default(DRAFT)
+  body        Json
+  checks      Json?
+  sourceHash  String?   @db.VarChar(64)
+  model       String?   @db.VarChar(60)
+  createdAt   DateTime  @default(now())
+  publishedAt DateTime?
+
+  @@index([kind, targetId, status])
+  @@index([kind, status, publishedAt])
+}
+
+model AiRun {
+  id        String   @id @default(cuid())
+  task      String   @db.VarChar(60)
+  targetId  String?  @db.VarChar(190)
+  ok        Boolean  @default(false)
+  attempts  Int      @default(1)
+  tokensIn  Int      @default(0)
+  tokensOut Int      @default(0)
+  searches  Int      @default(0)
+  note      String?  @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  @@index([task, createdAt])
+  @@index([createdAt])
+}
+
+model AiVisibility {
+  id        String   @id @default(cuid())
+  prompt    String   @db.VarChar(300)
+  cited     Boolean  @default(false)
+  mentioned Boolean  @default(false)
+  sources   Json?
+  answer    String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([prompt, createdAt])
+}
+
+model ChatSession {
+  id         String     @id @default(cuid())
+  visitorKey String     @db.VarChar(64)
+  lang       String?    @db.VarChar(8)
+  topic      String?    @db.VarChar(20)
+  page       String?    @db.VarChar(300)
+  email      String?    @db.VarChar(190)
+  turns      Int        @default(0)
+  handedOff  Boolean    @default(false)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  messages   ChatTurn[]
+
+  @@index([createdAt])
+  @@index([visitorKey])
+}
+
+model ChatTurn {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String      @db.VarChar(12)
+  content   String      @db.Text
+  createdAt DateTime    @default(now())
+
+  @@index([sessionId, createdAt])
+}

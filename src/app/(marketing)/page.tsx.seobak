@@ -1,0 +1,128 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { MarketingShell } from "@/components/marketing/Shell";
+import { GemCard } from "@/components/marketing/GemCard";
+import { SpecimenTicket } from "@/components/marketing/SpecimenTicket";
+import { db } from "@/lib/db";
+import { gemInclude } from "@/lib/catalog";
+import { brand } from "@/config/brand";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: `${brand.name} · Sapphire and ruby sourcing for jewelry retailers`,
+  description: "Source natural Sri Lankan sapphires and rubies from reviewed suppliers. Standardized listings with five photos and video, a retailer API, and reservations that cannot double-book a stone.",
+  alternates: { canonical: "/" },
+};
+
+const steps = [
+  { n: 1, title: "Suppliers list in a standard sheet", body: "Each supplier keeps inventory in our Google Sheets template: identity, carats, millimetres, treatment, origin, certificate, price, five photos and a video." },
+  { n: 2, title: "We validate every row", body: "Rows are imported about hourly. Anything incomplete or contradictory is quarantined and reported; nothing publishes silently." },
+  { n: 3, title: "Retailers browse one catalog", body: "Approved stones appear in the trade portal and the API at your account's price, with supplier-reported and lab-documented claims labelled separately." },
+  { n: 4, title: "Reserve, confirm, fulfil", body: "A reservation locks the stone in our database at once. The supplier confirms possession before it becomes an order." },
+];
+
+export default async function HomePage() {
+  const featured = await db.gemstone.findMany({ where: { listingState: "APPROVED", mediaComplete: true }, include: gemInclude, orderBy: { platformUpdatedAt: "desc" }, take: 4 });
+  const hero = featured[0] ?? null;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: brand.name,
+    url: brand.domain,
+    logo: `${brand.domain}${brand.markLarge}`,
+    description: "B2B gemstone sourcing platform connecting jewelry retailers with Sri Lankan sapphire and ruby suppliers.",
+  };
+
+  return (
+    <MarketingShell>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+
+      {/* Hero: headline against a real specimen ticket */}
+      <section className="max-w-marketing mx-auto px-5 lg:px-8 pt-16 pb-14 lg:pt-24 lg:pb-20 grid gap-12 lg:grid-cols-12 items-center">
+        <div className="lg:col-span-7">
+          <p className="text-[14px] text-slate mb-5">{brand.tagline}</p>
+          <h1 className="font-display font-medium text-[40px] leading-[1.05] sm:text-[52px] lg:text-[64px] tracking-[-0.01em] max-w-[16ch]">
+            Sapphires and rubies, sourced with the paperwork in order.
+          </h1>
+          <p className="mt-7 text-[18px] leading-relaxed text-ink/80 max-w-[52ch]">
+            A sourcing network for jewelry retailers. Sri Lankan suppliers list stones in one standard format, we review every listing, and you buy through a portal or API with reservations that cannot double-book.
+          </p>
+          <div className="mt-9 flex flex-wrap gap-3">
+            <Link href="/sapphires" className="btn-primary">Explore gemstones</Link>
+            <Link href="/apply/retailer" className="btn-secondary">Become a retail partner</Link>
+          </div>
+          <p className="mt-5 text-[14px] text-slate">
+            Supplier in Sri Lanka? <Link href="/for-suppliers" className="text-sapphire underline underline-offset-2">See how listing works</Link>.
+          </p>
+        </div>
+        <div className="lg:col-span-5">
+          <SpecimenTicket gem={hero} />
+        </div>
+      </section>
+
+      {/* Process */}
+      <section className="border-y border-rule bg-surface">
+        <div className="max-w-marketing mx-auto px-5 lg:px-8 py-16 lg:py-20">
+          <h2 className="font-display font-medium text-[30px] lg:text-[36px] leading-tight max-w-[24ch]">From a supplier's spreadsheet to a stone on your bench, in four checked steps.</h2>
+          <ol className="mt-12 grid gap-8 md:grid-cols-2 lg:grid-cols-4">
+            {steps.map((s) => (
+              <li key={s.n} className="relative pl-12">
+                <span className="absolute left-0 top-0 h-9 w-9 rounded-full border border-gold text-navy font-display text-[18px] flex items-center justify-center tnum">{s.n}</span>
+                <h3 className="text-[17px] font-semibold leading-snug">{s.title}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-slate">{s.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* Recent listings */}
+      <section className="max-w-marketing mx-auto px-5 lg:px-8 py-16 lg:py-20">
+        <div className="flex items-end justify-between gap-6 flex-wrap">
+          <div>
+            <h2 className="font-display font-medium text-[30px] lg:text-[36px] leading-tight">Recently reviewed stones</h2>
+            <p className="mt-3 text-slate max-w-[52ch]">Prices are shown to approved trade accounts. Every listing here has five photos, a video, and a checked data row.</p>
+          </div>
+          <Link href="/sapphires" className="btn-secondary btn-sm">View all sapphires</Link>
+        </div>
+        {featured.length ? (
+          <div className="gem-grid mt-10">{featured.map((g) => <GemCard key={g.id} gem={g} />)}</div>
+        ) : (
+          <div className="mt-10 panel p-10 text-center text-slate">Approved inventory will appear here after the first supplier feeds are reviewed.</div>
+        )}
+      </section>
+
+      {/* What is and isn't claimed */}
+      <section className="max-w-marketing mx-auto px-5 lg:px-8 pb-16 lg:pb-20 grid gap-8 lg:grid-cols-3">
+        <Trust title="Supplier-declared vs documented" body="Origin and treatment are labelled by their evidence. A stone is only shown as lab-documented when a certificate is attached to the listing and checked during review." />
+        <Trust title="Stock that cannot be sold twice" body="Reservations use an atomic database transition. Two retailers cannot hold the same single stone, even if the supplier's sheet is an hour behind." />
+        <Trust title="Confidential supplier pricing" body="Suppliers set their price to the platform. Retailers see one price for their account, never supplier cost or internal markup, in the portal, the API, or exports." />
+      </section>
+
+      {/* Dual audience */}
+      <section className="max-w-marketing mx-auto px-5 lg:px-8 pb-8 grid gap-6 lg:grid-cols-2">
+        <div className="panel p-8 lg:p-10">
+          <h2 className="font-display font-medium text-[26px]">For retailers and e-commerce jewelers</h2>
+          <p className="mt-3 text-slate">Browse a reviewed catalog, list stones on your own site through the API, and reserve with a single request. Keys are scoped and revocable; webhooks tell you when a supplier confirms.</p>
+          <div className="mt-6 flex gap-3 flex-wrap"><Link href="/for-retailers" className="btn-primary btn-sm">How retail access works</Link><Link href="/gemstone-api" className="btn-quiet btn-sm">Read the API docs</Link></div>
+        </div>
+        <div className="panel p-8 lg:p-10">
+          <h2 className="font-display font-medium text-[26px]">For gemstone suppliers</h2>
+          <p className="mt-3 text-slate">Keep selling through your own channels. List in one spreadsheet, get a validation report for every row, and receive reservation requests you confirm before anything is committed.</p>
+          <div className="mt-6 flex gap-3 flex-wrap"><Link href="/for-suppliers" className="btn-primary btn-sm">Supplier onboarding</Link><a href="/downloads/inventory-template.xlsx" className="btn-quiet btn-sm">Download the template</a></div>
+        </div>
+      </section>
+    </MarketingShell>
+  );
+}
+
+function Trust({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="hairline-gold pt-5">
+      <h3 className="text-[17px] font-semibold">{title}</h3>
+      <p className="mt-2 text-[15px] leading-relaxed text-slate">{body}</p>
+    </div>
+  );
+}

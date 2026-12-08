@@ -1,0 +1,15 @@
+import type { Metadata } from "next";
+import { MarketingShell } from "@/components/marketing/Shell";
+import { PageIntro, Section } from "@/components/marketing/Editorial";
+
+// Kept unindexed and unlinked until competitor facts are verified and reviewed (see DECISIONS.md).
+export const metadata: Metadata = { title: "Comparison page (pending review)", robots: { index: false, follow: false } };
+
+export default function Page() {
+  return (
+    <MarketingShell>
+      <PageIntro title="Comparison page pending review" lede="A factual comparison with other B2B gemstone platforms will be published only after each claim is verified against current, dated evidence and reviewed. Until then this page is not indexed or linked." />
+      <Section className="pt-0"><p className="text-slate max-w-prose">Dimensions we intend to compare neutrally: inventory focus (coloured stones vs diamonds), supplier onboarding model, API availability, reservation and confirmation flow, and pricing transparency. No claim of superiority in price, inventory size or speed will be made without a documented basis.</p></Section>
+    </MarketingShell>
+  );
+}

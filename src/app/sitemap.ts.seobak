@@ -1,0 +1,14 @@
+import type { MetadataRoute } from "next";
+import { db } from "@/lib/db";
+import { landings } from "@/content/landings";
+import { articles } from "@/content/learn";
+import { brand } from "@/config/brand";
+
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const base = brand.domain;
+  const statics = ["", "/for-retailers", "/for-suppliers", "/gemstone-api", "/learn", ...landings.map((l) => `/${l.slug}`), ...articles.map((a) => `/learn/${a.slug}`)].map((p) => ({ url: `${base}${p}`, changeFrequency: "weekly" as const, priority: p === "" ? 1 : 0.7 }));
+  const gems = await db.gemstone.findMany({ where: { listingState: "APPROVED", availabilityState: { not: "SOLD" } }, select: { slug: true, gemstoneType: true, platformUpdatedAt: true } });
+  return [...statics, ...gems.map((g) => ({ url: `${base}/${g.gemstoneType === "ruby" ? "rubies" : "sapphires"}/${g.slug}`, lastModified: g.platformUpdatedAt, changeFrequency: "daily" as const, priority: 0.6 }))];
+}

@@ -1,0 +1,155 @@
+/**
+ * Long-form guides written by the agent (content writing + research + SEO). Each guide is researched with web
+ * search, written to the site's SEO rules (1,000+ words, no em dashes, no keyword stuffing, no claims about
+ * Seylora beyond the platform facts), checked for overlap with every other page, then published under /learn.
+ */
+import type { Prisma } from "@prisma/client";
+import { db } from "./db";
+import { BANNED, DASHES, completeJson, logRun, overlap, shingles, webResearch, words, type AiSettings, type AiUsage, type WebSource } from "./ai";
+import { articles } from "../content/learn";
+import { landings } from "../content/landings";
+import { COLOR_PAGES } from "../content/colors";
+
+export type GuideBody = {
+  title: string;
+  metaTitle: string;
+  description: string;
+  slug: string;
+  sections: { h: string; p: string[] }[];
+  faqs: { q: string; a: string }[];
+  sources: WebSource[];
+  topic: string;
+  updated: string;
+};
+
+export type ArticleLike = { slug: string; title: string; description: string; updated: string; body: { h?: string; p: string[] }[]; faqs?: { q: string; a: string }[]; sources?: WebSource[]; metaTitle?: string; ai?: boolean };
+
+export async function listGuides(): Promise<ArticleLike[]> {
+  const rows = await db.aiContent.findMany({ where: { kind: "guide", status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, take: 200 });
+  return rows.map((r) => toArticle(r.body as unknown as GuideBody));
+}
+
+function toArticle(g: GuideBody): ArticleLike {
+  return { slug: g.slug, title: g.title, description: g.description, updated: g.updated, body: g.sections, faqs: g.faqs, sources: g.sources, metaTitle: g.metaTitle, ai: true };
+}
+
+/** A static Learn article, or a published guide with that slug. */
+export async function getArticle(slug: string): Promise<ArticleLike | null> {
+  const a = articles.find((x) => x.slug === slug);
+  if (a) return a;
+  const r = await db.aiContent.findFirst({ where: { kind: "guide", status: "PUBLISHED", targetId: slug }, orderBy: { publishedAt: "desc" } }).catch(() => null);
+  return r ? toArticle(r.body as unknown as GuideBody) : null;
+}
+
+const PLATFORM_FACTS = [
+  "Seylora connects reviewed gem suppliers in Sri Lanka with approved jewelry retailers and online stores abroad.",
+  "Suppliers keep their stones and their other sales channels; a retailer reserves online and the supplier confirms the stone is in hand before an order goes ahead.",
+  "Every listing is reviewed before it goes live and shows weight, measurements, color, treatment and origin as stated by the supplier.",
+  "Treatment and origin are marked lab documented only when a laboratory report is attached.",
+  "Trade prices are visible only to approved retail accounts. Retailers can also show live stones on their own store through an API.",
+  "Suppliers apply at /apply/supplier; retailers apply at /apply/retailer; questions go through /contact (Sinhala or English).",
+];
+const STOP = new Set("a an the of and or to in on for with by as is are be it its this that at from not no but can than more most so if their there these those each one two which when where who what how do does any all very many much some other such into out up your you we our they them also only both while".split(" "));
+
+function staticCorpus() {
+  const texts = [
+    ...articles.map((a) => a.body.map((b) => (b.h ?? "") + " " + b.p.join(" ")).join(" ")),
+    ...landings.map((l) => l.sections.map((s) => s.h + " " + s.p.join(" ")).join(" ")),
+    ...COLOR_PAGES.map((c) => c.sections.map((s) => s.h + " " + s.p.join(" ")).join(" ")),
+  ];
+  const all = new Set<string>();
+  texts.forEach((t) => shingles(t).forEach((x) => all.add(x)));
+  return all;
+}
+
+export function checkGuide(g: GuideBody, reserved: Set<string>) {
+  const p: string[] = [];
+  if (!g || !g.title || !Array.isArray(g.sections) || !g.sections.length) return ["wrong JSON shape"];
+  const text = [g.title, g.description, ...g.sections.flatMap((s) => [s.h, ...s.p]), ...(g.faqs ?? []).flatMap((f) => [f.q, f.a])].join(" ");
+  const w = words(text);
+  if (w.length < 1000) p.push(`only ${w.length} words; write at least 1,100`);
+  if (DASHES.test(text)) p.push("contains em or en dashes");
+  const b = text.match(BANNED);
+  if (b) p.push(`uses "${b[0]}"`);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+){1,8}$/.test(g.slug)) p.push("slug must be lowercase words joined by hyphens");
+  if (reserved.has(g.slug)) p.push("slug already used; choose another");
+  if ((g.metaTitle ?? "").length > 62) p.push("metaTitle over 60 characters");
+  if ((g.description ?? "").length > 165 || (g.description ?? "").length < 90) p.push("description must be 90 to 160 characters");
+  if ((g.faqs ?? []).length < 3) p.push("needs at least 3 FAQs");
+  // No 2 or 3 word phrase (ignoring stopword-only phrases and place names) above 0.6% of words.
+  const counts = new Map<string, number>();
+  for (const n of [2, 3]) for (let i = 0; i + n <= w.length; i++) {
+    const g2 = w.slice(i, i + n);
+    if (STOP.has(g2[0]) || STOP.has(g2[n - 1])) continue;
+    const k = g2.join(" ");
+    if (k === "sri lanka" || k === "sri lankan") continue;
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  for (const [k, c] of counts) if (c / w.length > 0.006 && c > 4) p.push(`phrase "${k}" used ${c} times; vary the wording`);
+  if (/\$\s?\d/.test(text)) p.push("quotes a price");
+  return p;
+}
+
+/** Research one topic and publish (or save as draft) a guide. */
+export async function writeGuide(s: AiSettings, topic: string) {
+  let usage: AiUsage = { tokensIn: 0, tokensOut: 0 };
+  let searches = 0;
+  let notes = "";
+  let sources: WebSource[] = [];
+  try {
+    const r = await webResearch(s, `Research brief for an article titled "${topic}" for Sri Lankan gem suppliers and international jewelry retailers. List current, verifiable facts (trade practices, laboratories, regulations such as the National Gem and Jewellery Authority, markets, fairs, treatment disclosure norms) with sources. Be specific and neutral. Do not promote any company.`, { maxSearches: 4, context: "medium" });
+    notes = r.text.slice(0, 9000);
+    sources = r.sources.slice(0, 12);
+    usage = r.usage;
+    searches = r.searches;
+  } catch (e) {
+    notes = "(Web research unavailable: " + (e instanceof Error ? e.message : String(e)) + ". Use only widely established, non-controversial gemological facts.)";
+  }
+  const existing = await db.aiContent.findMany({ where: { kind: "guide" }, select: { targetId: true } });
+  const reserved = new Set([...articles.map((a) => a.slug), ...existing.map((e) => e.targetId)]);
+  const corpus = staticCorpus();
+  const others = await db.aiContent.findMany({ where: { kind: "guide", status: "PUBLISHED" }, select: { body: true } });
+  others.forEach((o) => {
+    const g = o.body as unknown as GuideBody;
+    shingles(g.sections.flatMap((x) => [x.h, ...x.p]).join(" ")).forEach((x) => corpus.add(x));
+  });
+  const system = `You are the content writer for Seylora, a business-to-business gemstone platform. Write an expert, practical guide that answers the topic directly.
+Return JSON: {"title","metaTitle","description","slug","sections":[{"h","p":[...]}],"faqs":[{"q","a"}]}.
+Rules:
+- 1,100 to 1,500 words in total. Start the first section with a two or three sentence direct answer to the topic (answer first), then go deeper.
+- 6 to 9 sections with descriptive headings; paragraphs of 2 to 5 sentences. 4 to 6 FAQs with 40 to 80 word answers.
+- The main keyword (the core phrase of the topic) appears in the title, the first paragraph, one heading and about 0.5% of words; never stuff it. No 2 or 3 word phrase above 0.5% of words.
+- External facts must come from the research notes. Facts about Seylora must come only from the platform facts; mention Seylora naturally in at most three places.
+- Never reveal or speculate about pricing, margins, commissions, internal processes or how listings are imported.
+- US English. No em dashes or en dashes. No hype words (stunning, exquisite, breathtaking, investment grade, guaranteed). No exclamation marks.
+- metaTitle at most 60 characters; description 120 to 155 characters; slug is 3 to 7 lowercase words joined by hyphens.`;
+  let feedback = "";
+  let last: GuideBody | null = null;
+  let problems: string[] = [];
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const user = [`Topic: ${topic}`, "", "Platform facts:", ...PLATFORM_FACTS.map((x) => "- " + x), "", "Research notes:", notes, "", "Sources available:", ...sources.map((x) => `- ${x.title}: ${x.url}`), feedback ? "\nThe previous draft was rejected. Fix:\n" + feedback : ""].join("\n");
+    try {
+      const r = await completeJson<GuideBody>(s, [{ role: "system", content: system }, { role: "user", content: user }], { maxTokens: 6000, timeoutMs: 180_000, effort: "medium" });
+      usage = { tokensIn: usage.tokensIn + r.usage.tokensIn, tokensOut: usage.tokensOut + r.usage.tokensOut };
+      const g: GuideBody = { ...r.data, slug: String(r.data.slug ?? "").toLowerCase().trim(), sources, topic, updated: new Date().toISOString().slice(0, 10) };
+      last = g;
+      problems = checkGuide(g, reserved);
+      const sh = shingles(g.sections.flatMap((x) => [x.h, ...x.p]).join(" "));
+      const ov = overlap(sh, corpus);
+      if (ov > 0.05) problems.push(`${Math.round(ov * 100)}% of 8-word runs already appear elsewhere on the site; rewrite in fresh words`);
+      if (!problems.length) {
+        const status = s.autoPublish ? "PUBLISHED" : "DRAFT";
+        await db.aiContent.create({ data: { kind: "guide", targetId: g.slug, status, body: g as unknown as Prisma.InputJsonValue, checks: { attempts: attempt, overlap: Math.round(ov * 1000) / 1000, words: words(g.sections.flatMap((x) => x.p).join(" ")).length }, model: s.model, publishedAt: status === "PUBLISHED" ? new Date() : null } });
+        await logRun("guide", true, { targetId: g.slug, attempts: attempt, usage, searches, note: `${status.toLowerCase()}: ${topic}` });
+        return g.slug;
+      }
+      feedback = problems.map((x) => "- " + x).join("\n");
+    } catch (e) {
+      problems = [e instanceof Error ? e.message : String(e)];
+      if (/OpenAI 4(01|03|29)/.test(problems[0])) break;
+    }
+  }
+  if (last) await db.aiContent.create({ data: { kind: "guide", targetId: last.slug || "rejected-" + Date.now(), status: "REJECTED", body: last as unknown as Prisma.InputJsonValue, checks: { problems }, model: s.model } });
+  await logRun("guide", false, { targetId: topic.slice(0, 180), usage, searches, note: problems.join("; ") });
+  return null;
+}
