@@ -13,7 +13,8 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     const w = await db.webhookEndpoint.findFirst({ where: { id: params.id, orgId: ctx.orgId } });
     if (!w) throw new ApiError(404, "not_found", "Webhook endpoint not found");
     await db.webhookEndpoint.delete({ where: { id: w.id } });
-    await audit("webhook.delete", { actorId: `key_${ctx.keyId}`, targetType: "WebhookEndpoint", targetId: w.id, meta: { url: w.url } });
+    // actorId must be a user id; API calls record the key in meta instead.
+    await audit("webhook.delete", { actorId: null, targetType: "WebhookEndpoint", targetId: w.id, meta: { url: w.url, apiKeyId: ctx.keyId, orgId: ctx.orgId } }).catch(() => undefined);
     return ok({ id: w.id, deleted: true }, requestId);
   } catch (e) {
     return apiError(e, requestId || "unknown");
