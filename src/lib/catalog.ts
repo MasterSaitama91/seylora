@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { db } from "./db";
+import { envScope } from "./sandbox";
 
 export type CatalogFilters = {
   type?: string;
@@ -17,6 +18,8 @@ export type CatalogFilters = {
   color?: string;
   video?: boolean;
   q?: string;
+  /** "sandbox" = DEMO supplier stones only (sandbox API keys). Default "live" never includes DEMO stones. */
+  env?: "live" | "sandbox";
   sort?: "newest" | "carat_desc" | "carat_asc";
   page?: number;
   perPage?: number;
@@ -53,13 +56,13 @@ export function whereFromFilters(f: CatalogFilters): Prisma.GemstoneWhereInput {
   else if (f.caratMin !== undefined || f.caratMax !== undefined) w.caratWeight = { gte: f.caratMin, lte: f.caratMax };
   if (f.available) w.availabilityState = "AVAILABLE";
   if (f.q) w.OR = [{ description: { contains: f.q } }, { color: { contains: f.q } }, { variety: { contains: f.q } }, { publicId: { contains: f.q } }];
-  const and: Prisma.GemstoneWhereInput[] = [];
+  const and: Prisma.GemstoneWhereInput[] = [envScope(f.env === "sandbox")];
   if (f.video) and.push({ media: { some: { kind: "VIDEO", status: "APPROVED" } } });
   if (f.color) {
     const c = colorWhere(f.color);
     if (c) and.push(c);
   }
-  if (and.length) w.AND = and;
+  w.AND = and;
   return w;
 }
 
@@ -85,11 +88,11 @@ export async function listGemstones(f: CatalogFilters) {
 }
 
 export async function getGemBySlug(slug: string) {
-  return db.gemstone.findFirst({ where: { slug, listingState: "APPROVED", media: { some: { kind: "PHOTO", status: "APPROVED" } } }, include: gemInclude });
+  return db.gemstone.findFirst({ where: { slug, listingState: "APPROVED", media: { some: { kind: "PHOTO", status: "APPROVED" } }, ...envScope(false) }, include: gemInclude });
 }
 
 export async function getGemByPublicId(publicId: string) {
-  return db.gemstone.findFirst({ where: { publicId, listingState: "APPROVED" }, include: gemInclude });
+  return db.gemstone.findFirst({ where: { publicId, listingState: "APPROVED", ...envScope(false) }, include: gemInclude });
 }
 
 export function parseFilters(sp: Record<string, string | string[] | undefined>): CatalogFilters {

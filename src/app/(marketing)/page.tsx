@@ -1,3 +1,4 @@
+import { envScope } from "@/lib/sandbox";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { MarketingShell } from "@/components/marketing/Shell";
@@ -57,7 +58,7 @@ const faqLd = {
 const supplierIntro = brand.name + " works as a gemstone supplier network. Reviewed dealers in Sri Lanka list sapphires and rubies in one standard format, and jewelry retailers buy them wholesale through a trade portal or API.";
 
 export default async function HomePage() {
-  const featured = await db.gemstone.findMany({ where: { listingState: "APPROVED", mediaComplete: true }, include: gemInclude, orderBy: { platformUpdatedAt: "desc" }, take: 4 });
+  const featured = await db.gemstone.findMany({ where: { listingState: "APPROVED", mediaComplete: true, ...envScope(false) }, include: gemInclude, orderBy: { platformUpdatedAt: "desc" }, take: 4 });
   const hero = featured[0] ?? null;
   const shapes = ALLOWED.shape.map((s) => ({ value: s, label: cap(s) ?? s }));
   const treatments = ALLOWED.treatment.map((t) => ({ value: t, label: treatmentLabel[t] ?? t }));
