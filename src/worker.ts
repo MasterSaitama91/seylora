@@ -7,6 +7,7 @@ import "dotenv/config";
 import cron from "node-cron";
 import { createHmac } from "crypto";
 import { decryptSecret } from "./lib/secrets";
+import { safePost } from "./lib/net-guard";
 import { db } from "./lib/db";
 import { runFeedSync } from "./lib/feeds/importer";
 import { importGemstoneMedia } from "./lib/media";
@@ -63,11 +64,17 @@ async function deliver(deliveryId: string) {
   const ts = Math.floor(Date.now() / 1000);
   const raw = JSON.stringify({ id: d.id, type: d.eventType, created_at: d.createdAt.toISOString(), ...(d.payload as object) });
   const sig = createHmac("sha256", decryptSecret(d.endpoint.secret)).update(`${ts}.${raw}`).digest("hex");
-  try {
-    const res = await fetch(d.endpoint.url, { method: "POST", headers: { "content-type": "application/json", "x-gsn-signature": `t=${ts},v1=${sig}`, "x-gsn-delivery": d.id }, body: raw, signal: AbortSignal.timeout(15_000) });
-    await db.webhookDelivery.update({ where: { id: d.id }, data: { attempts: { increment: 1 }, lastStatus: res.status, status: res.ok ? "DELIVERED" : "FAILED", deliveredAt: res.ok ? new Date() : null, nextAttempt: res.ok ? null : new Date(Date.now() + Math.min(60_000 * 2 ** d.attempts, 3_600_000)) } });
-  } catch (e) {
-    await db.webhookDelivery.update({ where: { id: d.id }, data: { attempts: { increment: 1 }, status: "FAILED", lastError: String(e), nextAttempt: new Date(Date.now() + Math.min(60_000 * 2 ** d.attempts, 3_600_000)) } });
+  const backoff = new Date(Date.now() + Math.min(60_000 * 2 ** d.attempts, 3_600_000));
+  const r = await safePost(d.endpoint.url, { "content-type": "application/json", "x-gsn-signature": `t=${ts},v1=${sig}`, "x-gsn-delivery": d.id }, raw);
+  if ("blocked" in r) {
+    // Private / internal destination: never retry, switch the endpoint off.
+    await db.webhookDelivery.update({ where: { id: d.id }, data: { attempts: { increment: 1 }, status: "FAILED", lastError: "blocked: " + r.error, nextAttempt: null } });
+    await db.webhookEndpoint.update({ where: { id: d.endpointId }, data: { active: false } });
+    log("webhook endpoint disabled (private address)", d.endpointId);
+  } else if ("status" in r) {
+    await db.webhookDelivery.update({ where: { id: d.id }, data: { attempts: { increment: 1 }, lastStatus: r.status, status: r.ok ? "DELIVERED" : "FAILED", deliveredAt: r.ok ? new Date() : null, nextAttempt: r.ok ? null : backoff } });
+  } else {
+    await db.webhookDelivery.update({ where: { id: d.id }, data: { attempts: { increment: 1 }, status: "FAILED", lastError: r.error, nextAttempt: backoff } });
   }
 }
 

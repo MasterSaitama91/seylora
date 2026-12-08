@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     requestId = ctx.requestId;
     const body = schema.safeParse(await req.json().catch(() => null));
     if (!body.success) throw new ApiError(422, "validation_error", "Invalid body", body.error.issues.map((i) => ({ field: i.path.join("."), message: i.message })));
-    const h = await db.availabilityHold.findFirst({ where: { publicId: body.data.reservation_id, retailerOrgId: ctx.orgId } });
+    const h = await db.availabilityHold.findFirst({ where: { publicId: body.data.reservation_id, retailerOrgId: ctx.orgId, sandbox: ctx.sandbox } });
     if (!h) throw new ApiError(404, "not_found", "Reservation not found");
     if (h.status !== "CONFIRMED") throw new ApiError(409, "invalid_state", h.status === "CONVERTED" ? "Reservation already ordered" : "Only supplier-confirmed reservations can be ordered");
     const { order, replayed } = await convertHoldToOrder(h.id, { idempotencyKey: body.data.idempotency_key ? `${ctx.orgId}:${body.data.idempotency_key}` : null, shipping: body.data.shipping, actorId: `key_${ctx.keyId}` });
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   try {
     const ctx = await authenticate(req, "orders:write");
     requestId = ctx.requestId;
-    const orders = await db.order.findMany({ where: { retailerOrgId: ctx.orgId }, orderBy: { createdAt: "desc" }, take: 100 });
+    const orders = await db.order.findMany({ where: { retailerOrgId: ctx.orgId, sandbox: ctx.sandbox }, orderBy: { createdAt: "desc" }, take: 100 });
     return ok({ items: await Promise.all(orders.map((o) => serializeOrder(o.id))) }, requestId);
   } catch (e) {
     return apiError(e, requestId || "unknown");

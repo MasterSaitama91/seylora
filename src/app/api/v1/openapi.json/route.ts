@@ -7,7 +7,7 @@ const err = (code: string) => ({ description: code, content: { "application/json
 export function GET() {
   const spec = {
     openapi: "3.1.0",
-    info: { title: `${brand.name} Retailer API`, version: "1.0.0", description: "Catalog, reservations, orders and webhooks for approved retail partners. Bearer API keys, 120 req/min, cursor pagination, UTC timestamps." },
+    info: { title: `${brand.name} Retailer API`, version: "1.0.0", description: "Catalog, reservations, orders and webhooks for approved retail partners. Bearer API keys, 120 req/min, cursor pagination, UTC timestamps. Sandbox keys (gsn_test_) only see DEMO stones and their reservations are confirmed automatically; live keys never see DEMO stones. Webhook URLs must be public https on port 443." },
     servers: [{ url: `${brand.domain}/api/v1` }],
     security: [{ bearer: [] }],
     components: {
@@ -31,6 +31,7 @@ export function GET() {
       "/orders/{id}": { get: { summary: "Get order", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "OK" }, 404: err("not_found") } } },
       "/orders/{id}/tracking": { get: { summary: "Tracking", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "OK" } } } },
       "/webhook-endpoints": { post: { summary: "Register webhook endpoint", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["url", "events"], properties: { url: { type: "string" }, events: { type: "array", items: { type: "string" } } } } } } }, responses: { 201: { description: "Created; includes signing secret once" } } }, get: { summary: "List endpoints", responses: { 200: { description: "OK" } } } },
+      "/webhook-endpoints/{id}": { delete: { summary: "Delete webhook endpoint", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "Deleted" }, 404: err("not_found") } } },
     },
     "x-webhooks": { signature: "x-gsn-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of `${t}.${rawBody}` using the endpoint secret>", delivery: "at-least-once; retries with backoff over 24h; deduplicate on id", events: ["gemstone.updated", "gemstone.unavailable", "reservation.confirmed", "reservation.rejected", "reservation.expired", "order.confirmed", "order.shipped", "order.delivered", "order.cancelled"] },
   };

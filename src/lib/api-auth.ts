@@ -19,7 +19,9 @@ export class ApiError extends Error {
   }
 }
 
-export function apiError(e: unknown, requestId: string) {
+export function apiError(e: unknown, requestIdIn: string) {
+  // Errors raised before authentication finished still get a real id to quote to support.
+  const requestId = !requestIdIn || requestIdIn === "unknown" ? randomBytes(8).toString("hex") : requestIdIn;
   if (e instanceof ApiError) return NextResponse.json({ error: { code: e.code, message: e.message, details: e.details ?? null, request_id: requestId } }, { status: e.status, headers: { "x-request-id": requestId } });
   console.error(`[api ${requestId}]`, e);
   return NextResponse.json({ error: { code: "internal_error", message: "Unexpected error", request_id: requestId } }, { status: 500, headers: { "x-request-id": requestId } });

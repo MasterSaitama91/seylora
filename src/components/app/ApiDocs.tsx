@@ -1,4 +1,4 @@
-import { CODE, ENDPOINTS, ERRORS, SAMPLE_GEM_RESPONSE } from "@/content/api-docs";
+import { CODE, ENDPOINTS, ERRORS, SAMPLE_GEM_RESPONSE, SANDBOX_NOTE } from "@/content/api-docs";
 
 export function ApiDocs({ compact = false }: { compact?: boolean }) {
   return (
@@ -6,7 +6,7 @@ export function ApiDocs({ compact = false }: { compact?: boolean }) {
       <div className="panel overflow-hidden">
         <table className="table">
           <thead><tr><th>Method</th><th>Path</th><th>Scope</th><th>Description</th></tr></thead>
-          <tbody>{ENDPOINTS.map((e) => <tr key={e.path}><td><code className="text-[12px] font-semibold">{e.method}</code></td><td><code className="text-[13px]">{e.path}</code></td><td><code className="text-[12px] text-slate">{e.scope}</code></td><td className="text-slate">{e.desc}</td></tr>)}</tbody>
+          <tbody>{ENDPOINTS.map((e) => <tr key={e.method + e.path}><td><code className="text-[12px] font-semibold">{e.method}</code></td><td><code className="text-[13px]">{e.path}</code></td><td><code className="text-[12px] text-slate">{e.scope}</code></td><td className="text-slate">{e.desc}</td></tr>)}</tbody>
         </table>
       </div>
       <div className="grid gap-8 lg:grid-cols-2">
@@ -14,6 +14,7 @@ export function ApiDocs({ compact = false }: { compact?: boolean }) {
           <h2 className="text-[18px] font-semibold">Authentication and limits</h2>
           <ul className="mt-3 text-[15px] leading-relaxed text-slate list-disc pl-5 space-y-1.5">
             <li>Send <code>Authorization: Bearer &lt;key&gt;</code>. Keys start with <code>gsn_live_</code> or <code>gsn_test_</code> (sandbox), are scoped, and are shown once at creation. Never put a key in a URL or a browser bundle.</li>
+            <li>{SANDBOX_NOTE}</li>
             <li>120 requests per minute per key. Responses carry <code>x-request-id</code>; quote it when you contact support.</li>
             <li>All timestamps are UTC ISO 8601. Money is <code>{`{ amount, currency, basis }`}</code> with two decimals, per stone.</li>
             <li>Pagination is cursor based. <code>next_cursor</code> is null on the last page.</li>

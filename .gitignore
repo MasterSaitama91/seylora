@@ -2,3 +2,6 @@ node_modules
 .next
 *.log
 storage
+.env
+.env.local
+.env.*.local

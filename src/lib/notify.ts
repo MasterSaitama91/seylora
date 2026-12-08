@@ -1,6 +1,8 @@
 /**
  * Business notifications. Every function is fire-and-forget safe: it never throws, so callers can
- * "void notifyX(...)" after their own transaction has committed. Sandbox holds and orders are skipped.
+ * "void notifyX(...)" after their own transaction has committed.
+ * Reservations and orders email the supplier, the platform admins and the retailer that made them.
+ * Sandbox (DEMO) holds and orders only email the retailer, with a [Sandbox] subject prefix.
  * Supplier emails never contain retailer identity or sell prices; retailer emails never contain supplier identity.
  */
 import { db } from "./db";
@@ -29,6 +31,9 @@ async function orgRecipients(orgId: string): Promise<string[]> {
   const members = org.memberships.filter((m) => m.role === "OWNER" || m.role === "ADMIN").map((m) => m.user.email);
   return Array.from(new Set([org.contactEmail ?? "", ...members].filter(Boolean)));
 }
+
+const SB = (sandbox: boolean, subject: string) => (sandbox ? "[Sandbox] " + subject : subject);
+const SB_NOTE = { note: "Sandbox: this is a test reservation on a DEMO stone. No real supplier was contacted and nothing will ship." };
 
 async function admins(): Promise<string[]> {
   return (await getMailSettings()).adminTo;
@@ -127,9 +132,14 @@ async function loadHold(holdId: string) {
 export function notifyHoldCreated(holdId: string) {
   return safe("hold.created", async () => {
     const h = await loadHold(holdId);
-    if (!h || h.sandbox) return;
+    if (!h) return;
     const g = h.gemstone;
     const desc = gemDesc(g);
+    if (h.sandbox) {
+      const ret = renderEmail({ title: "Sandbox reservation received", intro: "Your sandbox reservation is held. DEMO reservations are confirmed automatically so you can test placing an order.", blocks: [{ rows: [["Reference", h.publicId], ["Stone", desc], ["Your price", usd(h.sellPriceUsd)]] }, SB_NOTE], cta: { label: "View reservations", url: siteUrl("/retailer/reservations") } });
+      await sendMail({ to: await orgRecipients(h.retailerOrgId), subject: SB(true, "Reservation " + h.publicId + " received"), html: ret.html, text: ret.text, tag: "sandbox-hold" });
+      return;
+    }
     const sup = renderEmail({
       title: "Please confirm a reservation",
       intro: "A verified retailer has reserved one of your stones. Please confirm you still hold it, or reject the request if it has sold elsewhere.",
@@ -163,8 +173,13 @@ export function notifyHoldCreated(holdId: string) {
 export function notifyHoldConfirmed(holdId: string) {
   return safe("hold.confirmed", async () => {
     const h = await loadHold(holdId);
-    if (!h || h.sandbox) return;
+    if (!h) return;
     const desc = gemDesc(h.gemstone);
+    if (h.sandbox) {
+      const ret = renderEmail({ title: "Sandbox reservation confirmed", intro: "The DEMO supplier confirmed automatically. You can now test placing the order.", blocks: [{ rows: [["Reference", h.publicId], ["Stone", desc], ["Your price", usd(h.sellPriceUsd)]] }, SB_NOTE], cta: { label: "Place the order", url: siteUrl("/retailer/reservations") } });
+      await sendMail({ to: await orgRecipients(h.retailerOrgId), subject: SB(true, "Confirmed: reservation " + h.publicId), html: ret.html, text: ret.text, tag: "sandbox-hold" });
+      return;
+    }
     const ret = renderEmail({
       title: "Supplier confirmed your reservation",
       intro: "Good news: the supplier has confirmed they hold the stone. You can now place the order.",
@@ -174,13 +189,15 @@ export function notifyHoldConfirmed(holdId: string) {
     await sendMail({ to: await orgRecipients(h.retailerOrgId), subject: "Confirmed: reservation " + h.publicId, html: ret.html, text: ret.text, tag: "hold-confirmed" });
     const adm = renderEmail({ title: "Reservation confirmed", intro: "The supplier confirmed " + h.publicId + " (" + h.gemstone.supplierSku + ") for " + h.retailer.name + ".", cta: { label: "Open reservations", url: siteUrl("/admin/holds") }, footer: "Admin alert from " + brand.name + "." });
     await sendMail({ to: await admins(), subject: "Reservation confirmed " + h.publicId, html: adm.html, text: adm.text, tag: "admin-hold" });
+    const sup = renderEmail({ title: "Reservation confirmed: keep this stone aside", intro: "Thank you for confirming. Please keep the stone aside and do not sell it elsewhere; the retailer can now place the order and we will email you when they do.", blocks: [{ rows: [["Reference", h.publicId], ["Your SKU", h.gemstone.supplierSku], ["Stone", desc]] }], cta: { label: "Open reservations", url: siteUrl("/supplier/holds") } });
+    await sendMail({ to: await orgRecipients(h.gemstone.supplierOrgId), subject: "Confirmed: keep " + h.gemstone.supplierSku + " aside", html: sup.html, text: sup.text, tag: "hold-confirmed-supplier" });
   });
 }
 
 export function notifyHoldReleased(holdId: string, to: "EXPIRED" | "REJECTED" | "CANCELLED") {
   return safe("hold.released", async () => {
     const h = await loadHold(holdId);
-    if (!h || h.sandbox) return;
+    if (!h) return;
     const g = h.gemstone;
     const desc = gemDesc(g);
     const why = to === "REJECTED" ? "The supplier could not confirm this stone, so it is no longer held for you." : to === "EXPIRED" ? "The supplier did not confirm in time, so the reservation expired and the stone is no longer held for you." : "This reservation was cancelled and the stone is no longer held for you.";
@@ -190,15 +207,18 @@ export function notifyHoldReleased(holdId: string, to: "EXPIRED" | "REJECTED" | 
       blocks: [{ rows: [["Reference", h.publicId], ["Stone", desc]] }, { p: "Similar stones may be available in the catalog." }],
       cta: { label: "Browse the catalog", url: siteUrl(g.gemstoneType === "ruby" ? "/rubies" : "/sapphires") },
     });
-    await sendMail({ to: await orgRecipients(h.retailerOrgId), subject: "Reservation " + h.publicId + " " + to.toLowerCase(), html: ret.html, text: ret.text, tag: "hold-" + to.toLowerCase() });
-    if (to === "EXPIRED") {
-      const sup = renderEmail({ title: "A reservation request expired", intro: "A reservation request for " + g.supplierSku + " expired without confirmation. Please keep your sheet current so stones you no longer hold are not reserved.", blocks: [{ rows: [["Reference", h.publicId], ["Your SKU", g.supplierSku]] }], cta: { label: "Open reservations", url: siteUrl("/supplier/holds") } });
-      await sendMail({ to: await orgRecipients(g.supplierOrgId), subject: "Reservation expired: " + g.supplierSku, html: sup.html, text: sup.text, tag: "hold-expired-supplier" });
-    }
-    if (to !== "CANCELLED") {
-      const adm = renderEmail({ title: "Reservation " + to.toLowerCase(), intro: h.publicId + " (" + g.supplierSku + ") for " + h.retailer.name + " was " + to.toLowerCase() + ".", cta: { label: "Open reservations", url: siteUrl("/admin/holds") }, footer: "Admin alert from " + brand.name + "." });
-      await sendMail({ to: await admins(), subject: "Reservation " + to.toLowerCase() + " " + h.publicId, html: adm.html, text: adm.text, tag: "admin-hold" });
-    }
+    await sendMail({ to: await orgRecipients(h.retailerOrgId), subject: SB(h.sandbox, "Reservation " + h.publicId + " " + to.toLowerCase()), html: ret.html, text: ret.text, tag: h.sandbox ? "sandbox-hold" : "hold-" + to.toLowerCase() });
+    if (h.sandbox) return;
+    const supText =
+      to === "EXPIRED"
+        ? { title: "A reservation request expired", intro: "A reservation request for " + g.supplierSku + " expired without confirmation, so the stone is back in the catalog. Please keep your sheet current so stones you no longer hold are not reserved." }
+        : to === "CANCELLED"
+          ? { title: "A reservation was cancelled", intro: "The reservation for " + g.supplierSku + " was cancelled. You no longer need to keep this stone aside; it is back in the catalog." }
+          : { title: "Reservation rejected", intro: "You rejected the reservation for " + g.supplierSku + ". The stone stays off the catalog until your sheet shows it as available again." };
+    const sup = renderEmail({ ...supText, blocks: [{ rows: [["Reference", h.publicId], ["Your SKU", g.supplierSku]] }], cta: { label: "Open reservations", url: siteUrl("/supplier/holds") } });
+    await sendMail({ to: await orgRecipients(g.supplierOrgId), subject: "Reservation " + to.toLowerCase() + ": " + g.supplierSku, html: sup.html, text: sup.text, tag: "hold-" + to.toLowerCase() + "-supplier" });
+    const adm = renderEmail({ title: "Reservation " + to.toLowerCase(), intro: h.publicId + " (" + g.supplierSku + ") for " + h.retailer.name + " was " + to.toLowerCase() + ".", cta: { label: "Open reservations", url: siteUrl("/admin/holds") }, footer: "Admin alert from " + brand.name + "." });
+    await sendMail({ to: await admins(), subject: "Reservation " + to.toLowerCase() + " " + h.publicId, html: adm.html, text: adm.text, tag: "admin-hold" });
   });
 }
 
@@ -211,8 +231,13 @@ async function loadOrder(orderId: string) {
 export function notifyOrderPlaced(orderId: string) {
   return safe("order.placed", async () => {
     const o = await loadOrder(orderId);
-    if (!o || o.sandbox) return;
+    if (!o) return;
     const stones = o.items.map((i) => gemDesc(i.gemstone)).join("; ");
+    if (o.sandbox) {
+      const ret = renderEmail({ title: "Sandbox order placed", intro: "Your sandbox order went through. Nothing will ship and no supplier was contacted.", blocks: [{ rows: [["Order", o.publicId], ["Stones", stones], ["Subtotal", usd(o.subtotalUsd)]] }], cta: { label: "View orders", url: siteUrl("/retailer/orders") } });
+      await sendMail({ to: await orgRecipients(o.retailerOrgId), subject: SB(true, "Order " + o.publicId + " placed"), html: ret.html, text: ret.text, tag: "sandbox-order" });
+      return;
+    }
     const ret = renderEmail({
       title: "Order placed",
       intro: "Thank you. Your order is in and our operations team will confirm shipping and inspection details.",

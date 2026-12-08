@@ -4,6 +4,7 @@ import { randomBytes, createHash } from "crypto";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { encryptSecret } from "@/lib/secrets";
+import { assertPublicWebhookUrl } from "@/lib/net-guard";
 import { requireRetailer, audit } from "@/lib/auth";
 import { releaseHold, convertHoldToOrder } from "@/lib/inventory";
 import { SCOPES } from "@/lib/api-auth";
@@ -65,6 +66,12 @@ export async function createWebhook(_: HookState, fd: FormData): Promise<HookSta
   const u = await requireRetailer();
   const p = z.object({ url: z.string().url().startsWith("https://", "Webhook URL must use https"), events: z.array(z.string()).min(1) }).safeParse({ url: fd.get("url"), events: fd.getAll("events") });
   if (!p.success) return { error: p.error.issues[0].message };
+  try {
+    await assertPublicWebhookUrl(p.data.url);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Webhook URL is not allowed" };
+  }
+  if ((await db.webhookEndpoint.count({ where: { orgId: u.orgId! } })) >= 10) return { error: "Limit of 10 webhook endpoints reached; remove one first" };
   const secret = `whsec_${randomBytes(24).toString("base64url")}`;
   await db.webhookEndpoint.create({ data: { orgId: u.orgId!, url: p.data.url, events: p.data.events.join(","), secret: encryptSecret(secret) } });
   await audit("webhook.create", { actorId: u.id, targetType: "WebhookEndpoint", meta: { url: p.data.url } });
@@ -77,5 +84,6 @@ export async function deleteWebhook(id: string) {
   const w = await db.webhookEndpoint.findUnique({ where: { id } });
   if (!w || w.orgId !== u.orgId) throw new Error("Not yours");
   await db.webhookEndpoint.delete({ where: { id } });
+  await audit("webhook.delete", { actorId: u.id, targetType: "WebhookEndpoint", targetId: id });
   revalidatePath("/retailer/developers");
 }

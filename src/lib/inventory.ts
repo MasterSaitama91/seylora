@@ -4,7 +4,8 @@ import { nextChangeSeq } from "./changes";
 import { newPublicId } from "./ids";
 import { snapshotPrice } from "./pricing";
 import { feedStaleness, getSettings } from "./settings";
-import { notifyHoldCreated, notifyHoldReleased, notifyOrderPlaced } from "./notify";
+import { notifyHoldCreated, notifyHoldConfirmed, notifyHoldReleased, notifyOrderPlaced } from "./notify";
+import { isDemoSupplierSlug } from "./sandbox";
 
 const HELD = ["PENDING_SUPPLIER_CONFIRMATION", "CONFIRMED_RESERVED", "ORDERED", "SOLD"] as const;
 
@@ -40,17 +41,20 @@ export class ReservationError extends Error {
  * Atomic hold: a single conditional UPDATE guarantees that at most one caller
  * flips AVAILABLE -> PENDING_SUPPLIER_CONFIRMATION even under concurrent requests.
  */
-export async function createHold(opts: { gemstoneId: string; retailerOrgId: string; idempotencyKey?: string | null; actorId?: string; notes?: string }) {
+export async function createHold(opts: { gemstoneId: string; retailerOrgId: string; idempotencyKey?: string | null; actorId?: string; notes?: string; sandbox?: boolean }) {
   if (opts.idempotencyKey) {
     const dup = await db.availabilityHold.findUnique({ where: { idempotencyKey: opts.idempotencyKey } });
     if (dup) return { hold: dup, replayed: true };
   }
   const gem = await db.gemstone.findUnique({ where: { id: opts.gemstoneId }, include: { supplier: { include: { feeds: { orderBy: { lastSuccessAt: "desc" }, take: 1 } } } } });
   if (!gem || gem.listingState !== "APPROVED") throw new ReservationError("NOT_FOUND", "Gemstone not found");
+  // Sandbox keys may only touch DEMO supplier stones, live keys never DEMO ones (defense in depth; routes also scope).
+  const sandbox = !!opts.sandbox;
+  if (sandbox !== isDemoSupplierSlug(gem.supplier.slug)) throw new ReservationError("NOT_FOUND", "Gemstone not found");
   if (!gem.supplierPriceUsd) throw new ReservationError("NO_PRICE", "Gemstone has no valid price");
   const settings = await getSettings();
   const st = feedStaleness(gem.supplier.feeds[0]?.lastSuccessAt, settings);
-  if (st.level === "STALE") throw new ReservationError("FEED_STALE", "Supplier feed has not been verified recently; reservations are paused until the next successful sync.");
+  if (st.level === "STALE" && !sandbox) throw new ReservationError("FEED_STALE", "Supplier feed has not been verified recently; reservations are paused until the next successful sync.");
 
   const snapshot = await snapshotPrice(gem, opts.retailerOrgId, "RESERVATION");
   const expiresAt = new Date(Date.now() + settings.holdTtlMinutes * 60_000);
@@ -71,6 +75,7 @@ export async function createHold(opts: { gemstoneId: string; retailerOrgId: stri
         sellPriceUsd: snapshot.sellPriceUsd,
         expiresAt,
         notes: opts.notes,
+        sandbox,
         createdBy: opts.actorId,
       },
     });
@@ -80,6 +85,13 @@ export async function createHold(opts: { gemstoneId: string; retailerOrgId: stri
 
   await db.jobQueue.create({ data: { type: "webhook.dispatch", payload: { event: "reservation.created", holdId: hold.id } } });
   void notifyHoldCreated(hold.id);
+  // Sandbox: the DEMO supplier "confirms" instantly so integrations can test the full reserve -> order path.
+  if (sandbox) {
+    await confirmHold(hold.id, "sandbox-auto");
+    await db.jobQueue.create({ data: { type: "webhook.dispatch", payload: { event: "reservation.confirmed", holdId: hold.id } } });
+    void notifyHoldConfirmed(hold.id);
+    return { hold: await db.availabilityHold.findUniqueOrThrow({ where: { id: hold.id } }), replayed: false };
+  }
   return { hold, replayed: false };
 }
 
@@ -89,7 +101,7 @@ export async function confirmHold(holdId: string, actorId?: string) {
     if (h.status !== "PENDING_SUPPLIER_CONFIRMATION") throw new Error(`Hold is ${h.status}`);
     await tx.availabilityHold.update({ where: { id: h.id }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
     await tx.gemstone.update({ where: { id: h.gemstoneId }, data: { availabilityState: "CONFIRMED_RESERVED", platformUpdatedAt: new Date(), changeSeq: nextChangeSeq() } });
-    await tx.inventoryEvent.create({ data: { gemstoneId: h.gemstoneId, type: "HOLD_CONFIRMED", fromState: "PENDING_SUPPLIER_CONFIRMATION", toState: "CONFIRMED_RESERVED", actorType: "USER", actorId, meta: { holdId } } });
+    await tx.inventoryEvent.create({ data: { gemstoneId: h.gemstoneId, type: "HOLD_CONFIRMED", fromState: "PENDING_SUPPLIER_CONFIRMATION", toState: "CONFIRMED_RESERVED", actorType: actorId === "sandbox-auto" ? "SYSTEM" : "USER", actorId, meta: { holdId } } });
     return h;
   });
 }
@@ -130,6 +142,7 @@ export async function convertHoldToOrder(holdId: string, opts: { idempotencyKey?
         retailerOrgId: h.retailerOrgId,
         holdId: h.id,
         idempotencyKey: opts.idempotencyKey ?? null,
+        sandbox: h.sandbox,
         subtotalUsd: h.sellPriceUsd,
         shippingJson: (opts.shipping as object) ?? undefined,
         items: { create: { gemstoneId: h.gemstoneId, priceSnapshotId: h.priceSnapshotId, sellPriceUsd: h.sellPriceUsd, quantity: 1 } },

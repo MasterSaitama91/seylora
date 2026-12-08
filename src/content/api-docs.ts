@@ -25,11 +25,16 @@ export const ENDPOINTS: { method: string; path: string; scope: string; desc: str
   { method: "GET", path: "/api/v1/gemstones/{id}/availability", scope: "catalog:read", desc: "Lightweight availability check with feed freshness." },
   { method: "POST", path: "/api/v1/reservations", scope: "reservations:write", desc: "Body: { gemstone_id, idempotency_key?, notes? }. Atomically holds the stone. 409 if it is not available." },
   { method: "GET", path: "/api/v1/reservations/{id}", scope: "reservations:write", desc: "Reservation status: pending_supplier_confirmation, confirmed, expired, rejected, cancelled, converted." },
+  { method: "DELETE", path: "/api/v1/reservations/{id}", scope: "reservations:write", desc: "Cancel a pending or confirmed reservation; the stone returns to the catalog. 409 if it is already ordered, expired or closed." },
   { method: "POST", path: "/api/v1/orders", scope: "orders:write", desc: "Body: { reservation_id, idempotency_key?, shipping? }. Only supplier-confirmed reservations can be ordered." },
   { method: "GET", path: "/api/v1/orders/{id}", scope: "orders:write", desc: "Order status and price snapshot." },
   { method: "GET", path: "/api/v1/orders/{id}/tracking", scope: "orders:write", desc: "Tracking details once shipped." },
-  { method: "POST", path: "/api/v1/webhook-endpoints", scope: "webhooks:write", desc: "Body: { url, events[] }. Returns a signing secret once." },
+  { method: "POST", path: "/api/v1/webhook-endpoints", scope: "webhooks:write", desc: "Body: { url, events[] }. Public https URLs on port 443 only; localhost and private network addresses are refused. Returns a signing secret once." },
+  { method: "GET", path: "/api/v1/webhook-endpoints", scope: "webhooks:write", desc: "List your webhook endpoints." },
+  { method: "DELETE", path: "/api/v1/webhook-endpoints/{id}", scope: "webhooks:write", desc: "Delete a webhook endpoint." },
 ];
+
+export const SANDBOX_NOTE = "Sandbox keys (gsn_test_) only see DEMO stones. Sandbox reservations are confirmed automatically by the DEMO supplier, so you can test reserve, order and cancel end to end without contacting a real supplier. Live keys (gsn_live_) never see DEMO stones.";
 
 export const ERRORS = [
   ["401", "unauthorized", "Missing or invalid key"],
