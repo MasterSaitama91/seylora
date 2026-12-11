@@ -43,7 +43,7 @@ export async function createApiKey(_: KeyState, fd: FormData): Promise<KeyState>
   const scopes = (p.data.scopes ?? []).filter((s) => (SCOPES as readonly string[]).includes(s));
   if (!scopes.length) return { error: "Select at least one scope" };
   const sandbox = p.data.sandbox === "1";
-  const count = await db.apiCredential.count({ where: { orgId: u.orgId!, revokedAt: null } });
+  const count = await db.apiCredential.count({ where: { orgId: u.orgId!, revokedAt: null, NOT: { scopes: "feed:csv" } } });
   if (count >= 10) return { error: "Revoke an unused key first (limit 10 active keys)." };
   const key = `${sandbox ? "gsn_test_" : "gsn_live_"}${randomBytes(24).toString("base64url")}`;
   await db.apiCredential.create({ data: { orgId: u.orgId!, name: p.data.name, keyPrefix: key.slice(0, 14), keyHash: sha256(key), scopes: scopes.join(","), sandbox, createdBy: u.id } });
@@ -55,7 +55,7 @@ export async function createApiKey(_: KeyState, fd: FormData): Promise<KeyState>
 export async function revokeApiKey(id: string) {
   const u = await requireRetailer();
   const k = await db.apiCredential.findUnique({ where: { id } });
-  if (!k || k.orgId !== u.orgId) throw new Error("Not your key");
+  if (!k || k.orgId !== u.orgId || k.scopes === "feed:csv") throw new Error("Not your key");
   await db.apiCredential.update({ where: { id }, data: { revokedAt: new Date() } });
   await audit("apikey.revoke", { actorId: u.id, targetType: "ApiCredential", targetId: id });
   revalidatePath("/retailer/developers");

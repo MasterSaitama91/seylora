@@ -70,3 +70,13 @@ Schema changes: create the migration in development (`prisma migrate dev`) or wi
 - Admin > Inbox lists conversations; replies go out through Postmark from the Reply-to address in Settings, threaded.
 - Logs: `logs/mail-in.log`. If the web app is down the pipe exits 75 and Exim retries delivery later.
 - Forwarder: `uapi --user=mysrilankatouris Email add_forwarder domain=seyloragems.com email=hello fwdopt=pipe pipefwd=seylora-app/bin/mail-in.sh`
+
+## Retailer CSV feed
+
+- Admin › Retailers › CSV feed column (SuperAdmin): Create CSV feed link, Copy, New link (old link stops at once), Revoke (link returns 410).
+- Link format: `https://seyloragems.com/feeds/sey_feed_…/inventory.csv`. Built from the database on each fetch (cached 60 s per retailer, 60 fetches/min limit).
+- Freshness: reservations and sales show on the next fetch; supplier sheet edits show after the hourly sync (or Sync now).
+- Contents: retailer-safe fields and the retailer's own price only. Never supplier cost, supplier name or supplier SKU.
+- "Full media only" (default on): lists only stones with 5 approved photos and an approved video. Off = same stones as the public catalog.
+- Sold, ordered, withdrawn stones stay 7 days as `status` sold/unavailable with `quantity` 0 so importers mark them out of stock.
+- The token is an `ApiCredential` with scope `feed:csv` (not usable on /api/v1); options and fetch stats live in `PlatformSetting` `csvFeed:<credentialId>`. No schema change.

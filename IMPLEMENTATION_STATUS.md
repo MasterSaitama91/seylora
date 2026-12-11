@@ -15,6 +15,8 @@ Last verified: 2026-09-22 (local sandbox: TypeScript clean, `next build` OK, 5/5
 - API v1: gemstones list/changes/get/availability, reservations (POST/GET/DELETE, idempotent), orders (POST/GET/tracking, idempotent), webhook-endpoints, OpenAPI 3.1 JSON, structured errors with request ids, 120 req/min limiter.
 - Worker: cron each minute (due feeds, hold expiry, webhook retries), job processing with HMAC-signed deliveries and backoff.
 
+- Live CSV inventory feed (Dec 2026): one private link per approved retailer, `/feeds/<token>/inventory.csv`, built from the DB per request (60 s cache, 60 req/min), retailer price only, sold/withdrawn stones kept 7 days with qty 0, optional "full media only" (5 photos + video). Managed by SuperAdmin in Admin › Retailers (create, copy, new link, revoke, fetch stats). Tests: `tests/csv-feed.test.ts`.
+
 ## Partial
 - Rate limiter is per-process memory (fine for one PM2 instance; move to DB or Redis if scaled out).
 - Login attempt throttle is per-process memory.
@@ -24,7 +26,6 @@ Last verified: 2026-09-22 (local sandbox: TypeScript clean, `next build` OK, 5/5
 
 ## Not started
 - Payments, invoicing, supplier payouts, shipping labels (Phase C/D).
-- Retailer CSV export of the catalog (planned, trivial via serializer).
 - Multi-user organizations UI (memberships exist in the model; only the owner user is created by apply).
 - Spinel and other gemstone types beyond the allowed list (add to `ALLOWED.gemstone_type`).
 

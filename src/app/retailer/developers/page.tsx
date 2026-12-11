@@ -9,7 +9,7 @@ export default async function Page() {
   const u = await requireRetailer();
   const approved = u.orgStatus === "APPROVED";
   const [keys, hooks, deliveries] = await Promise.all([
-    db.apiCredential.findMany({ where: { orgId: u.orgId! }, orderBy: { createdAt: "desc" } }),
+    db.apiCredential.findMany({ where: { orgId: u.orgId!, NOT: { scopes: "feed:csv" } }, orderBy: { createdAt: "desc" } }),
     db.webhookEndpoint.findMany({ where: { orgId: u.orgId! }, orderBy: { createdAt: "desc" } }),
     db.webhookDelivery.findMany({ where: { endpoint: { orgId: u.orgId! } }, orderBy: { createdAt: "desc" }, take: 20, include: { endpoint: true } }),
   ]);
