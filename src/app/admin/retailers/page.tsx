@@ -29,7 +29,7 @@ export default async function Page() {
               <td><Badge v={o.status} /></td>
               <td className="text-[12px] text-slate max-w-[280px]">{o.applicationJson ? Object.entries(o.applicationJson as Record<string, string>).filter(([, v]) => v).map(([k, v]) => <div key={k}><span className="text-ink">{k}:</span> {v}</div>) : "—"}</td>
               <td className="text-[12px] text-slate tnum">{o._count.holds} holds · {o._count.orders} orders · {o._count.apiKeys - (feeds.has(o.id) ? 1 : 0)} keys</td>
-              <td><RetailerFeed orgId={o.id} approved={o.status === "APPROVED"} canEdit={u?.role === "SUPERADMIN"} feed={feeds.get(o.id) ?? null} counts={counts} /></td>
+              <td className="w-[320px] align-top"><RetailerFeed orgId={o.id} approved={o.status === "APPROVED"} canEdit={u?.role === "SUPERADMIN"} feed={feeds.get(o.id) ?? null} counts={counts} /></td>
               <td className="text-[12px] text-slate whitespace-nowrap">{fmtDate(o.createdAt, false)}</td>
               <td>{u?.role === "SUPERADMIN" ? <OrgActions orgId={o.id} status={o.status} /> : <span className="text-[12px] text-slate">SuperAdmin only</span>}</td>
             </tr>

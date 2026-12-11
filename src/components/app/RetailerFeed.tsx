@@ -30,12 +30,27 @@ export function RetailerFeed({ orgId, approved, canEdit, feed, counts }: { orgId
       }
     });
   const copy = async (u: string) => {
+    let done = false;
     try {
       await navigator.clipboard.writeText(u);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      done = true;
     } catch {
-      window.prompt("Copy the feed link", u);
+      // Fallback for browsers or frames where the async clipboard API is blocked.
+      const ta = document.createElement("textarea");
+      ta.value = u;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { done = document.execCommand("copy"); } catch { done = false; }
+      ta.remove();
+    }
+    if (done) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      setMsg({ ok: false, text: "Copy was blocked by the browser. Click the link box, then press Ctrl+C (Cmd+C on Mac)." });
     }
   };
 
@@ -52,12 +67,21 @@ export function RetailerFeed({ orgId, approved, canEdit, feed, counts }: { orgId
   }
 
   return (
-    <div className="grid gap-1.5 min-w-[260px] max-w-[320px]">
+    <div className="grid gap-1.5 w-[300px]">
       {feed.url ? (
-        <div className="flex items-center gap-1.5">
-          <code className="text-[11px] truncate flex-1 rounded bg-white/5 border border-white/10 px-1.5 py-1" title={feed.url}>{feed.url.replace(/^https?:\/\//, "")}</code>
-          <button className="btn-quiet btn-sm" onClick={() => copy(feed.url!)}>{copied ? "Copied" : "Copy"}</button>
-          <a className="btn-quiet btn-sm" href={feed.url} target="_blank" rel="noopener">Open</a>
+        <div className="grid gap-1.5">
+          <input
+            readOnly
+            value={feed.url}
+            title={feed.url}
+            onFocus={(e) => e.currentTarget.select()}
+            onClick={(e) => e.currentTarget.select()}
+            className="w-full min-w-0 rounded-md bg-white/5 border border-white/10 px-2 py-1.5 text-[11px] font-mono text-white/85 outline-none focus:border-goldl/50"
+          />
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn-secondary btn-sm" onClick={() => copy(feed.url!)}>{copied ? "Copied ✓" : "Copy link"}</button>
+            <a className="btn-quiet btn-sm" href={feed.url} target="_blank" rel="noopener">Open CSV</a>
+          </div>
         </div>
       ) : (
         <span className="text-[12px] text-danger">Link unreadable (secret changed). Regenerate it.</span>
