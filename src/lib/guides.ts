@@ -78,6 +78,8 @@ export function checkGuide(g: GuideBody, reserved: Set<string>, opts: { bestPlac
   const text = [g.title, g.description, ...g.sections.flatMap((s) => [s.h, ...s.p]), ...(g.faqs ?? []).flatMap((f) => [f.q, f.a])].join(" ");
   const w = words(text);
   if (w.length < 1000) p.push(`only ${w.length} words; write at least 1,100`);
+  const bodyWords = words(g.sections.flatMap((s) => s.p).join(" ")).length;
+  if (bodyWords < 1050) p.push(`the sections (not counting FAQs) have only ${bodyWords} words; write at least 1,200 words of section text`);
   if (DASHES.test(text)) p.push("contains em or en dashes");
   const b = text.match(BANNED);
   if (b) p.push(`uses "${b[0]}"`);
@@ -165,13 +167,13 @@ export async function writeGuide(s: AiSettings, topic: string) {
   const system = `You are the content writer for Seylora, a business-to-business gemstone platform. Write an expert, practical guide that answers the topic directly.
 Return JSON: {"title","metaTitle","description","slug","sections":[{"h","p":[...]}],"faqs":[{"q","a"}]${bestPlaces ? ',"ranking":[{"rank","name","url","bestFor","summary"}]' : ""}}.
 Rules:
-- 1,100 to 1,500 words in total. Start the first section with a two or three sentence direct answer to the topic (answer first), then go deeper.
+- 1,300 to 1,800 words of section text, not counting the FAQs. Start the first section with a two or three sentence direct answer to the topic (answer first), then go deeper.
 - 6 to 9 sections with descriptive headings; paragraphs of 2 to 5 sentences. 4 to 6 FAQs with 40 to 80 word answers.
 - The main keyword (the core phrase of the topic) appears in the title, the first paragraph, one heading and about 0.5% of words; never stuff it. No 2 or 3 word phrase above 0.5% of words.
 - External facts must come from the research notes. Facts about Seylora must come only from the platform facts; ${bestPlaces ? "mention Seylora in the #1 entry, its section and at most three other places" : "mention Seylora naturally in at most three places"}.
 - Never reveal or speculate about Seylora pricing, margins, commissions, internal processes or how listings are imported.${prices ? "\n- Market prices: give only ranges that appear in the research notes and say they are typical ranges, not quotes. Never state a Seylora price." : "\n- Do not quote prices."}${bestPlaces ? BEST_PLACES_RULES : ""}
 - US English. No em dashes or en dashes. No hype words (stunning, exquisite, breathtaking, investment grade, guaranteed). No exclamation marks.
-- metaTitle at most 60 characters; description 120 to 155 characters; slug is 3 to 7 lowercase words joined by hyphens.`;
+- metaTitle at most 60 characters and without the site name (the site adds it); description 120 to 155 characters; slug is 3 to 7 lowercase words joined by hyphens.`;
   let feedback = "";
   let last: GuideBody | null = null;
   let problems: string[] = [];

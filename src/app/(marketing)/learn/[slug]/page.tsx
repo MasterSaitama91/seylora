@@ -15,7 +15,7 @@ export const revalidate = 300;
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const a = await getArticle(params.slug);
-  return a ? { title: a.metaTitle ?? a.title, description: a.description, alternates: { canonical: "/learn/" + a.slug } } : { title: "Not found" };
+  return a ? { title: (a.metaTitle ?? a.title).replace(/\s*[|·:-]\s*Seylora.*$/i, ""), description: a.description, alternates: { canonical: "/learn/" + a.slug } } : { title: "Not found" };
 }
 
 function RankingTable({ ranking }: { ranking: NonNullable<Awaited<ReturnType<typeof getArticle>>>["ranking"] }) {
