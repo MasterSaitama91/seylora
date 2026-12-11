@@ -11,8 +11,6 @@ export const GUIDE_TOPICS: string[] = [
   "How to sell sapphires from Sri Lanka to jewelry retailers",
   "Where to sell gems in Sri Lanka: markets, fairs, exporters and trade platforms",
   "How to choose a Ceylon gem supplier as a jewelry retailer",
-  "Heated vs unheated sapphire: what retailers should ask a supplier",
-  "What a sapphire supplier should disclose on every stone",
 
   // Best places to buy: sapphire
   "Best places to buy sapphire for cheap",
@@ -110,6 +108,8 @@ export const GUIDE_TOPICS: string[] = [
   "How to spot glass filled ruby",
   "How to choose a sapphire for a ring setting",
   "How to buy matched gemstone pairs for earrings",
+  "Heated vs unheated sapphire: what retailers should ask a supplier",
+  "What a sapphire supplier should disclose on every stone",
   "Questions to ask a gemstone supplier before ordering",
   "What to check when your gemstone order arrives",
   "Gemstone return policies: what retailers should expect",
