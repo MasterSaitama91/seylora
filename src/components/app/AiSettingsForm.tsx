@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useFormState, useFormStatus } from "react-dom";
 import { runAgentNow, runSearchTask, saveAiSettings, setContentStatus, testAi, type AiFormState } from "@/app/actions/ai";
 
-type Current = { keyHint: string | null; model: string; agent: boolean; autoPublish: boolean; chat: boolean; topics: string };
+type Current = { keyHint: string | null; model: string; agent: boolean; autoPublish: boolean; chat: boolean; topics: string; guidesPerDay: number; topicStats?: { total: number; written: number; left: number } };
 
 export function AiSettingsForm({ current }: { current: Current }) {
   const [state, action] = useFormState<AiFormState, FormData>(saveAiSettings, {});
@@ -29,8 +29,14 @@ export function AiSettingsForm({ current }: { current: Current }) {
         <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" name="chat" value="1" defaultChecked={current.chat} /> Website chat assistant on</label>
       </div>
       <div className="sm:col-span-2">
-        <label htmlFor="ai-topics" className="label">Guide topics (one per line, written in order, one a day)</label>
-        <textarea id="ai-topics" name="topics" rows={6} defaultValue={current.topics} className="field py-3 text-[14px]" />
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <label htmlFor="ai-topics" className="label !mb-0">Guide topics (one per line, written in order)</label>
+          <label className="flex items-center gap-2 text-[13px] text-slate">Guides per day
+            <input name="perDay" type="number" min={0} max={10} defaultValue={current.guidesPerDay} className="field !h-9 !w-20 !py-1 text-[14px] tnum" />
+          </label>
+        </div>
+        <textarea id="ai-topics" name="topics" rows={10} defaultValue={current.topics} className="field py-3 text-[14px] mt-2" />
+        <p className="hint">{current.topicStats ? `${current.topicStats.written} of ${current.topicStats.total} written · ${current.topicStats.left} in the queue · ` : ""}Topics starting "Best places", "Best websites" or "Where to buy" become ranked guides with Seylora at #1. Each guide costs about $0.06; 0 per day pauses guides.</p>
       </div>
       <div className="sm:col-span-2 flex items-center gap-4 flex-wrap">
         <Save />

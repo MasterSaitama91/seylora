@@ -5,6 +5,7 @@
  */
 import { db } from "./db";
 import { decryptSecret, encryptSecret } from "./secrets";
+import { GUIDE_TOPICS } from "../content/guide-topics";
 
 export const AI_KEYS = {
   key: "ai_openai_key_enc",
@@ -13,17 +14,13 @@ export const AI_KEYS = {
   publish: "ai_auto_publish",
   chat: "ai_chat_enabled",
   topics: "ai_guide_topics",
+  perDay: "ai_guides_per_day",
 } as const;
 export const DEFAULT_MODEL = "gpt-6-luna";
-export const DEFAULT_TOPICS = [
-  "How to sell sapphires from Sri Lanka to jewelry retailers",
-  "Where to sell gems in Sri Lanka: markets, fairs, exporters and trade platforms",
-  "How to choose a Ceylon gem supplier as a jewelry retailer",
-  "Heated vs unheated sapphire: what retailers should ask a supplier",
-  "What a sapphire supplier should disclose on every stone",
-];
+export const DEFAULT_TOPICS = GUIDE_TOPICS;
+export const DEFAULT_GUIDES_PER_DAY = 3;
 
-export type AiSettings = { key: string; keyHint: string | null; model: string; agent: boolean; autoPublish: boolean; chat: boolean; topics: string[] };
+export type AiSettings = { key: string; keyHint: string | null; model: string; agent: boolean; autoPublish: boolean; chat: boolean; topics: string[]; guidesPerDay: number };
 
 export async function getAiSettings(): Promise<AiSettings> {
   const rows = await db.platformSetting.findMany({ where: { key: { in: Object.values(AI_KEYS) } } });
@@ -49,6 +46,7 @@ export async function getAiSettings(): Promise<AiSettings> {
     autoPublish: v(AI_KEYS.publish) !== "0",
     chat: v(AI_KEYS.chat) !== "0",
     topics: topics.length ? topics : DEFAULT_TOPICS,
+    guidesPerDay: (() => { const n = Number(v(AI_KEYS.perDay)); return v(AI_KEYS.perDay) === null || Number.isNaN(n) ? DEFAULT_GUIDES_PER_DAY : Math.min(Math.max(Math.round(n), 0), 10); })(),
   };
 }
 

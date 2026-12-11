@@ -1,9 +1,9 @@
 /**
  * The Seylora agent: one background loop (called from the worker every minute) that
  *  - writes the AEO block for every live stone that does not have one for its current data (SEO + AEO),
- *  - once a month researches and writes one guide from the topic list in Admin > AI agent (research + writing),
+ *  - writes guides from the topic list in Admin > AI agent, spread through the day (guides per day setting, default 3),
  *  - once a month checks whether AI answers to our target questions cite seyloragems.com (AI visibility).
- * The monthly tasks are the only ones that use paid web searches; both can also be started by hand.
+ * Guides and visibility checks are the only tasks that use paid web searches (about $0.06 a guide); both can also be started by hand.
  * Nothing runs without a saved OpenAI key and the agent switched on.
  */
 import type { Prisma } from "@prisma/client";
@@ -26,9 +26,13 @@ const MONTH = 30 * 24 * 3_600_000;
 
 /** The first topic in the list that has no guide yet. */
 async function nextGuide(s: Awaited<ReturnType<typeof getAiSettings>>) {
-  const done = await db.aiContent.findMany({ where: { kind: "guide", status: { in: ["PUBLISHED", "DRAFT"] } }, select: { body: true } });
-  const covered = new Set(done.map((d) => String((d.body as unknown as { topic?: string }).topic ?? "")));
-  const topic = s.topics.find((t) => !covered.has(t));
+  const all = await db.aiContent.findMany({ where: { kind: "guide" }, select: { body: true, status: true } });
+  const topicOf = (b: unknown) => String((b as { topic?: string } | null)?.topic ?? "").trim().toLowerCase();
+  const covered = new Set(all.filter((d) => d.status === "PUBLISHED" || d.status === "DRAFT").map((d) => topicOf(d.body)));
+  const rejected = new Map<string, number>();
+  for (const d of all) if (d.status === "REJECTED") rejected.set(topicOf(d.body), (rejected.get(topicOf(d.body)) ?? 0) + 1);
+  // Skip topics already written and topics that failed the checks twice (shown in Admin > AI agent to fix or reword).
+  const topic = s.topics.find((t) => !covered.has(t.trim().toLowerCase()) && (rejected.get(t.trim().toLowerCase()) ?? 0) < 2);
   return topic ? writeGuide(s, topic) : "no-topic";
 }
 
@@ -71,10 +75,21 @@ export async function runAgent(force = false) {
       }
     }
 
-    // 2) and 3) use paid web searches, so they run once a month on their own. "Run now" never triggers them;
-    // Admin > AI agent has separate buttons for when one is needed sooner.
-    const lastGuide = await db.aiRun.findFirst({ where: { task: "guide" }, orderBy: { createdAt: "desc" } });
-    if (!lastGuide || now - lastGuide.createdAt.getTime() > MONTH) await nextGuide(s);
+    // 2) Guides: up to `guidesPerDay` a day, spaced evenly (paid web searches). "Run now" never triggers them;
+    // Admin > AI agent has a separate button for one more right away.
+    if (s.guidesPerDay > 0) {
+      const day = 24 * 3_600_000;
+      const gap = (day / s.guidesPerDay) * 0.9;
+      const [lastGuide, today] = await Promise.all([
+        db.aiRun.findFirst({ where: { task: "guide" }, orderBy: { createdAt: "desc" } }),
+        db.aiRun.count({ where: { task: "guide", createdAt: { gt: new Date(now - day) } } }),
+      ]);
+      if (today < s.guidesPerDay && (!lastGuide || now - lastGuide.createdAt.getTime() > gap)) {
+        const r = await nextGuide(s);
+        if (r === "no-topic") await logRun("guide", false, { note: "no topics left: add more in Admin > AI agent" });
+      }
+    }
+    // 3) AI visibility: once a month.
     const lastVis = await db.aiRun.findFirst({ where: { task: "visibility" }, orderBy: { createdAt: "desc" } });
     if (!lastVis || now - lastVis.createdAt.getTime() > MONTH) await checkVisibility(s);
     return "ok";

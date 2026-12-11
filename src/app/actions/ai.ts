@@ -13,7 +13,7 @@ export async function saveAiSettings(_: AiFormState, fd: FormData): Promise<AiFo
   const model = String(fd.get("model") ?? "").trim() || "gpt-6-luna";
   if (key && !/^sk-[A-Za-z0-9_\-]{20,}$/.test(key)) return { error: "That does not look like an OpenAI API key (it starts with sk-)." };
   if (!/^[a-z0-9.\-_:]{3,60}$/i.test(model)) return { error: "Model name can use letters, numbers, dots and dashes." };
-  const topics = String(fd.get("topics") ?? "").split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 40).map((t) => t.slice(0, 160));
+  const topics = String(fd.get("topics") ?? "").split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 400).map((t) => t.slice(0, 160));
   if (key) await saveAiKey(key);
   else if (fd.get("clearKey") === "1") await clearAiKey();
   await putSetting(AI_KEYS.model, model);
@@ -21,6 +21,8 @@ export async function saveAiSettings(_: AiFormState, fd: FormData): Promise<AiFo
   await putSetting(AI_KEYS.publish, fd.get("publish") === "1" ? "1" : "0");
   await putSetting(AI_KEYS.chat, fd.get("chat") === "1" ? "1" : "0");
   if (topics.length) await putSetting(AI_KEYS.topics, topics.join("\n"));
+  const perDay = Number(fd.get("perDay"));
+  if (!Number.isNaN(perDay) && fd.get("perDay") !== null) await putSetting(AI_KEYS.perDay, String(Math.min(Math.max(Math.round(perDay), 0), 10)));
   await audit("settings.ai", { actorId: u.id, targetType: "PlatformSetting", targetId: "ai", meta: { keyChanged: !!key, keyCleared: fd.get("clearKey") === "1", model, agent: fd.get("agent") === "1", publish: fd.get("publish") === "1", chat: fd.get("chat") === "1", topics: topics.length } });
   revalidatePath("/admin/settings");
   revalidatePath("/admin/ai");

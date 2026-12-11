@@ -16,9 +16,10 @@ export default async function Page() {
   await requireSuperAdmin();
   const live = await db.gemstone.findMany({ where: whereFromFilters({}), select: { id: true } });
   const liveIds = live.map((g) => g.id);
-  const [withAeo, drafts, rejected24, content, runs, vis, chats] = await Promise.all([
+  const [withAeo, drafts, guidesLive, rejected24, content, runs, vis, chats] = await Promise.all([
     db.aiContent.groupBy({ by: ["targetId"], where: { kind: "stone_aeo", status: "PUBLISHED", targetId: { in: liveIds } } }),
     db.aiContent.count({ where: { status: "DRAFT" } }),
+    db.aiContent.count({ where: { kind: "guide", status: "PUBLISHED" } }),
     db.aiContent.count({ where: { status: "REJECTED", createdAt: { gt: new Date(Date.now() - 24 * 3_600_000) } } }),
     db.aiContent.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
     db.aiRun.findMany({ orderBy: { createdAt: "desc" }, take: 25 }),
@@ -55,7 +56,7 @@ export default async function Page() {
           ["Live stones with an AEO block", `${withAeo.length} of ${liveIds.length}`],
           ["Waiting as drafts", String(drafts)],
           ["Rejected by checks (24h)", String(rejected24)],
-          ["Guides published", String(content.filter((c) => c.kind === "guide" && c.status === "PUBLISHED").length)],
+          ["Guides published", String(guidesLive)],
         ].map(([k, v]) => (
           <div key={k} className="panel p-5"><p className="text-[13px] text-slate">{k}</p><p className="mt-2 font-display text-[30px] text-white tnum">{v}</p></div>
         ))}
@@ -97,7 +98,7 @@ export default async function Page() {
         )}
         <p className="px-6 py-4 border-t border-white/[0.08] text-[12.5px] text-slate leading-relaxed">
           {price ? `Estimated at $${price[0].toFixed(2)} per 1M input and $${price[1].toFixed(2)} per 1M output tokens, plus $${SEARCH_PRICE.toFixed(2)} per web search. ` : "No price on file for this model, so only token and search counts are shown. "}
-          Your OpenAI usage page has the exact figure. Web searches are counted from 31 October 2026 onward. Guides and visibility checks run once a month on their own; Run agent now never starts them.
+          Your OpenAI usage page has the exact figure. Web searches are counted from 31 October 2026 onward. Guides run through the day at the guides-per-day setting and visibility checks once a month; Run agent now never starts them.
         </p>
       </section>
 
