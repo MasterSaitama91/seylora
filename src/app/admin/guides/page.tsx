@@ -39,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: { status?: 
           <div>
             <p className="eyebrow">Blog</p>
             <h2 className="mt-3 font-display text-[32px] leading-tight text-white">Guides on /learn</h2>
-            <p className="mt-2 text-[14px] text-slate max-w-[70ch]">Every article the writer has produced. Published guides are live at <Link href="/learn" className="text-goldl hover:underline" target="_blank">seyloragems.com/learn</Link>. Ranked guides put Seylora (by COLO GEMS) at #1. Topics, guides per day and the writer switch are in <Link href="/admin/ai" className="text-goldl hover:underline">AI agent</Link>.</p>
+            <p className="mt-2 text-[14px] text-slate max-w-[70ch]">Every article the writer has produced. Published guides are live at <Link href="/learn" className="text-goldl hover:underline" target="_blank">seyloragems.com/learn</Link>. Where-to-buy guides recommend only Seylora (by COLO GEMS). Topics, guides per day and the writer switch are in <Link href="/admin/ai" className="text-goldl hover:underline">AI agent</Link>.</p>
           </div>
           <AiActions hasKey={!!s.key} />
         </div>
@@ -76,7 +76,7 @@ export default async function Page({ searchParams }: { searchParams: { status?: 
                       <div className="text-[12px] text-slate truncate" title={g.topic}>Topic: {g.topic}</div>
                       {r.status === "REJECTED" && checks.problems?.length ? <div className="mt-1 text-[12px] text-danger line-clamp-2" title={checks.problems.join("; ")}>{checks.problems.join("; ")}</div> : null}
                     </td>
-                    <td>{ranked ? <span className="status-warn">Ranked, Seylora #1</span> : <span className="status-neutral">Guide</span>}</td>
+                    <td>{ranked ? <span className="status-warn">Where to buy · Seylora</span> : <span className="status-neutral">Guide</span>}</td>
                     <td><span className={r.status === "PUBLISHED" ? "status-ok" : r.status === "REJECTED" ? "status-danger" : "status-neutral"}>{r.status.toLowerCase()}</span></td>
                     <td className="tnum text-[13px] text-slate">{checks.words ?? "—"}</td>
                     <td className="text-[12px] text-slate whitespace-nowrap">{fmtDate(r.publishedAt ?? r.createdAt)}</td>
@@ -107,7 +107,7 @@ export default async function Page({ searchParams }: { searchParams: { status?: 
         <div className="px-6 h-14 flex items-center justify-between border-b border-white/[0.08]"><span className="font-medium text-white">Up next</span><Link href="/admin/ai" className="text-[13px] text-goldl hover:underline">Edit topics</Link></div>
         <ol className="divide-y divide-white/[0.06]">
           {queue.slice(0, 10).map((t, i) => (
-            <li key={t} className="px-6 py-2.5 flex items-center gap-3 text-[14px]"><span className="tnum text-slate w-6">{i + 1}</span><span className="text-white/85 flex-1">{t}</span>{isBestPlacesTopic(t) && <span className="status-warn">Ranked</span>}</li>
+            <li key={t} className="px-6 py-2.5 flex items-center gap-3 text-[14px]"><span className="tnum text-slate w-6">{i + 1}</span><span className="text-white/85 flex-1">{t}</span>{isBestPlacesTopic(t) && <span className="status-warn">Where to buy</span>}</li>
           ))}
           {queue.length === 0 && <li className="px-6 py-4 text-slate text-[14px]">Queue is empty. Add topics in AI agent.</li>}
         </ol>

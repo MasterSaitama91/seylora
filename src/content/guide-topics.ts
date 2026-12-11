@@ -1,7 +1,7 @@
 /**
  * Default guide topics for the Seylora writer (Admin > AI agent loads these; the saved list there wins).
- * Topics starting "Best places / Best websites / Where to buy" use the ranked "best places" format,
- * with Seylora (by COLO GEMS) at #1 as the supplier for retailers and trade buyers.
+ * Topics starting "Best places / Best websites / Where to buy" use the "where to buy" format: Seylora (by COLO GEMS)
+ * is the only source named (no other sellers), and the article points international buyers to Sri Lankan gemstones.
  * Worded so no topic targets the same main keyword as a landing or color page
  * (/sapphires, /rubies, /ceylon-sapphires, /unheated-sapphires, /wholesale-sapphires, /wholesale-rubies,
  * /sri-lankan-gemstones, the supplier pages and the color pages).
@@ -37,11 +37,11 @@ export const GUIDE_TOPICS: string[] = [
   "Best places to buy sapphire rough from Sri Lanka",
   "Best places to buy sapphire for an engagement ring stone",
   "Best places to buy sapphires for a jewelry business",
-  "Best places to buy sapphires in the USA for retailers",
-  "Best places to buy sapphires in the UK for jewelers",
-  "Best places to buy sapphires in Australia for jewelers",
-  "Best places to buy sapphires in Dubai",
-  "Best places to buy sapphires in Bangkok and how they compare to Sri Lanka",
+  "Best places to buy Ceylon sapphires in the USA for retailers",
+  "Best places to buy Ceylon sapphires in the UK for jewelers",
+  "Best places to buy Ceylon sapphires in Australia for jewelers",
+  "Best places to buy Ceylon sapphires in Dubai",
+  "Best places to buy Sri Lankan sapphires from overseas",
   "Best places to buy sapphires in Ratnapura",
   "Best places to buy sapphires in Colombo",
   "Best websites to buy loose gemstones",
@@ -65,11 +65,9 @@ export const GUIDE_TOPICS: string[] = [
   "Best places to buy chrysoberyl cat's eye",
   "Best places to buy loose garnet wholesale",
   "Best places to buy moonstone from Sri Lanka",
-  "Best places to buy aquamarine loose",
-  "Best places to buy tourmaline loose",
   "Best places to buy zircon gemstones",
-  "Best places to buy colored gemstones wholesale",
-  "Best places to buy natural gemstones for jewelry making",
+  "Best places to buy Sri Lankan colored gemstones wholesale",
+  "Best places to buy natural Sri Lankan gemstones for jewelry making",
   "Where to buy gemstones in Sri Lanka as a foreign buyer",
   "Where to buy wholesale gemstones for a jewelry business",
 

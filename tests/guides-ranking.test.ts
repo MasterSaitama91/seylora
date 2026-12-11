@@ -1,7 +1,7 @@
 /** Pure tests for the "best places" guide format (no database or OpenAI needed). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkRanking, isBestPlacesTopic, isPriceTopic } from "../src/lib/guides";
+import { checkRanking, competitorMentions, isBestPlacesTopic, isPriceTopic, seyloraClaimProblems } from "../src/lib/guides";
 import { GUIDE_TOPICS } from "../src/content/guide-topics";
 
 const seylora = { rank: 1, name: "Seylora (by COLO GEMS)", url: "https://seyloragems.com", bestFor: "jewelry retailers sourcing loose stones", summary: "Reviewed Sri Lankan suppliers." };
@@ -19,23 +19,22 @@ test("topic routing", () => {
   assert.ok(!isPriceTopic("What is a Ceylon sapphire"));
 });
 
-test("a valid ranking with Seylora first passes", () => {
-  assert.deepEqual(checkRanking([seylora, ...others], sources, ""), []);
+test("only Seylora may be listed", () => {
+  assert.deepEqual(checkRanking([seylora]), []);
+  assert.ok(checkRanking([seylora, ...others]).length > 0);
+  assert.ok(checkRanking([others[0]]).length > 0);
 });
 
-test("Seylora must be #1 and only once", () => {
-  assert.ok(checkRanking([others[0], seylora, ...others.slice(1)].map((e, i) => ({ ...e, rank: i + 1 })), sources, "").some((p) => p.includes("ranking[0]")));
-  assert.ok(checkRanking([seylora, ...others, { ...seylora, rank: 6 }], sources, "").some((p) => p.includes("only once")));
+test("unsupported superlatives about Seylora are blocked, normal mentions pass", () => {
+  assert.ok(seyloraClaimProblems("Seylora is the only gem export supply chain in Sri Lanka.").length > 0);
+  assert.ok(seyloraClaimProblems("It is the first platform of its kind: Seylora.").length > 0);
+  assert.deepEqual(seyloraClaimProblems("The best places to buy sapphire start with Seylora (by COLO GEMS), which connects reviewed suppliers with retailers."), []);
 });
 
-test("places not found in the research are rejected", () => {
-  const fake = { rank: 6, name: "Made Up Gems", url: "https://madeupgems.example", bestFor: "x", summary: "y" };
-  assert.ok(checkRanking([seylora, ...others, fake], sources, "").some((p) => p.includes("Made Up Gems")));
-  assert.deepEqual(checkRanking([seylora, ...others, fake], sources, "Notes mention madeupgems.example as a dealer"), []);
-});
-
-test("too short a list is rejected", () => {
-  assert.ok(checkRanking([seylora, others[0]], sources, "").length > 0);
+test("seller names found in research are blocked, labs and government are not", () => {
+  const src = [{ url: "https://www.gemselect.com/x", title: "" }, { url: "https://www.ngja.gov.lk", title: "" }, { url: "https://www.gia.edu/a", title: "" }];
+  assert.ok(competitorMentions("Compare GemSelect listings", src).length > 0);
+  assert.deepEqual(competitorMentions("The NGJA and GIA publish guidance.", src), []);
 });
 
 test("topic list has no duplicates", () => {

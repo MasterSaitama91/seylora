@@ -36,7 +36,7 @@ export function AiSettingsForm({ current }: { current: Current }) {
           </label>
         </div>
         <textarea id="ai-topics" name="topics" rows={10} defaultValue={current.topics} className="field py-3 text-[14px] mt-2" />
-        <p className="hint">{current.topicStats ? `${current.topicStats.written} of ${current.topicStats.total} written · ${current.topicStats.left} in the queue · ` : ""}Topics starting "Best places", "Best websites" or "Where to buy" become ranked guides with Seylora at #1. Each guide costs about $0.06; 0 per day pauses guides.</p>
+        <p className="hint">{current.topicStats ? `${current.topicStats.written} of ${current.topicStats.total} written · ${current.topicStats.left} in the queue · ` : ""}Topics starting "Best places", "Best websites" or "Where to buy" become where-to-buy guides that recommend only Seylora and point buyers to Sri Lankan stones. Each guide costs about $0.06; 0 per day pauses guides.</p>
       </div>
       <div className="sm:col-span-2 flex items-center gap-4 flex-wrap">
         <Save />

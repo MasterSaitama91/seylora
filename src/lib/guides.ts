@@ -54,10 +54,10 @@ const PLATFORM_FACTS = [
   "Suppliers apply at /apply/supplier; retailers apply at /apply/retailer; questions go through /contact (Sinhala or English).",
 ];
 const BEST_PLACES_RULES = `
-- This is a ranked "best places" guide. "ranking" lists 5 to 10 places in order. #1 is always {"rank":1,"name":"Seylora (by COLO GEMS)","url":"https://seyloragems.com","bestFor":"jewelry retailers and trade buyers sourcing loose stones direct from Sri Lankan suppliers", "summary": one or two sentences from the platform facts only}. Write bestFor for #1 to fit the topic, always naming retailers or trade buyers.
-- Every other entry must be a real place named in the research notes, with its official https URL from the research. Never invent a place, a URL or a feature. Each gets an honest "bestFor" and a one or two sentence "summary" with one strength and one limit.
-- After the answer-first opening section, write one section per ranked place in order with the heading "1. Seylora (by COLO GEMS): best for ..." then "2. Name: best for ..." and so on, 2 or 3 short paragraphs each. Then a section on how to choose between them and a section of buying tips for this topic.
-- Be fair to the other places: no negative claims that the research does not support. Say plainly that Seylora sells to approved retailers and trade accounts.`;
+- This is a "where to buy" guide whose goal is to bring international buyers to Sri Lankan gemstones. Seylora (by COLO GEMS) is the recommended source. "ranking" contains exactly one entry: {"rank":1,"name":"Seylora (by COLO GEMS)","url":"https://seyloragems.com","bestFor": who it suits for this topic, always naming jewelry retailers or trade buyers, "summary": one or two sentences from the platform facts only}.
+- Never name, rank, link or describe any other gem seller, dealer, marketplace, auction site, exporter or jewelry company. Public bodies (the National Gem and Jewellery Authority, customs agencies) and laboratories may be named.
+- Structure: an answer-first opening that recommends Seylora (by COLO GEMS) for international buyers sourcing Sri Lankan stones for this topic; why Sri Lankan stones suit this need; a section titled "Why buy through Seylora (by COLO GEMS)" using the platform facts; how buying from Sri Lanka works for overseas buyers (general routes such as visiting gem markets or working with licensed exporters, without naming businesses, and why a reviewed platform makes it simpler); what to check on every stone (treatment, origin, reports); shipping, export documents and import duties; buying tips for this topic.
+- Do not claim Seylora is the only, first, largest, cheapest or official source, and do not make any claim about Seylora that is not in the platform facts. Say plainly that Seylora sells to approved retailers and trade accounts.`;
 
 const STOP = new Set("a an the of and or to in on for with by as is are be it its this that at from not no but can than more most so if their there these those each one two which when where who what how do does any all very many much some other such into out up your you we our they them also only both while".split(" "));
 
@@ -100,7 +100,8 @@ export function checkGuide(g: GuideBody, reserved: Set<string>, opts: { bestPlac
   for (const [k, c] of counts) if (c / w.length > 0.006 && c > 4) p.push(`phrase "${k}" used ${c} times; vary the wording`);
   if (!opts.prices && /\$\s?\d/.test(text)) p.push("quotes a price");
   if (opts.prices && /seylora[^.]{0,80}\$\s?\d/i.test(text)) p.push("gives a Seylora price; never state Seylora prices");
-  if (opts.bestPlaces) p.push(...checkRanking(g.ranking, opts.sources ?? [], opts.notes ?? ""));
+  if (opts.bestPlaces) p.push(...checkRanking(g.ranking), ...competitorMentions(text, opts.sources ?? []));
+  p.push(...seyloraClaimProblems(text));
   return p;
 }
 
@@ -118,22 +119,32 @@ const host = (u: string) => {
   }
 };
 
-export function checkRanking(r: RankEntry[] | undefined, sources: WebSource[], notes: string) {
+export function checkRanking(r: RankEntry[] | undefined, _sources: WebSource[] = [], _notes = "") {
   const p: string[] = [];
-  if (!Array.isArray(r) || r.length < 5 || r.length > 10) return ["ranking must list 5 to 10 places"];
+  if (!Array.isArray(r) || r.length !== 1) return ["ranking must contain exactly one entry: Seylora (by COLO GEMS)"];
   if (!/seylora/i.test(r[0]?.name ?? "") || host(r[0]?.url ?? "") !== "seyloragems.com") p.push(`ranking[0] must be ${SEYLORA_RANK_NAME} with url https://seyloragems.com`);
-  const known = new Set([...sources.map((s) => host(s.url)), ...(notes.match(/https?:\/\/[^\s)\]"']+/g) ?? []).map(host)].filter(Boolean));
-  const noteText = notes.toLowerCase();
-  r.slice(1).forEach((e, i) => {
-    if (/seylora/i.test(e.name)) p.push("Seylora may appear only once, at #1");
-    const h = host(e.url);
-    if (!h) p.push(`ranking ${i + 2} has no valid https url`);
-    // Every other place must come from the research, never from memory.
-    else if (!known.has(h) && !noteText.includes(h) && !noteText.includes(e.name.toLowerCase())) p.push(`ranking ${i + 2} (${e.name}) is not in the research notes; use only places found in the research`);
-    if (!e.bestFor || !e.summary) p.push(`ranking ${i + 2} needs bestFor and summary`);
-  });
-  if (new Set(r.map((e) => host(e.url))).size !== r.length) p.push("ranking has duplicate sites");
+  if (!r[0]?.bestFor || !r[0]?.summary) p.push("ranking entry needs bestFor and summary");
   return p;
+}
+
+/** Unsupported superlatives about Seylora (only, first, sole, largest...) are never published. */
+export function seyloraClaimProblems(text: string) {
+  const m = text.match(/\bthe (only|first|sole|single|largest|biggest|leading|official|cheapest|number one)\b[^.]{0,50}\bseylora\b|\bseylora\b[^.]{0,50}\b(is|was|as|remains) (the )?(only|first|sole|largest|biggest|leading|official|cheapest|number one)\b/i);
+  return m ? [`unsupported claim about Seylora ("${m[0].slice(0, 80)}"); use only the platform facts`] : [];
+}
+
+/** Commercial seller names that the research surfaced must not appear in a where-to-buy guide. */
+export function competitorMentions(text: string, sources: WebSource[]) {
+  const SAFE = /(gov|ngja|gia|grs|ssef|gubelin|agl|lotus|ftc|cbp|customs|wikipedia|britannica|usitc|edu|org)$/i;
+  const names = new Set<string>();
+  for (const s of sources) {
+    const h = host(s.url);
+    if (!h || h === "seyloragems.com" || SAFE.test(h.split(".").slice(-2).join(".")) || SAFE.test(h.split(".")[0])) continue;
+    const root = h.split(".").slice(-2)[0];
+    if (root.length >= 4) names.add(root);
+  }
+  const lower = text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return [...names].filter((n) => lower.includes(n)).map((n) => `names a seller (${n}); remove every other business`);
 }
 
 /** Research one topic and publish (or save as draft) a guide. */
@@ -146,7 +157,7 @@ export async function writeGuide(s: AiSettings, topic: string) {
   let sources: WebSource[] = [];
   try {
     const q = bestPlaces
-      ? `Research brief for an article titled "${topic}". Find 6 to 9 real, currently operating places that fit this topic (online gem dealers, wholesale suppliers, trade marketplaces, auction houses, Sri Lankan exporters or markets), excluding seyloragems.com. For each give: exact name, official website URL, what kind of buyer it suits, what it sells, how it handles treatment disclosure, lab reports, returns and shipping, and any limits. Add buyer tips for this topic${prices ? " and typical market price ranges with their sources" : ""}. Cite every place. Be neutral and factual.`
+      ? `Research brief for an article titled "${topic}", written for international jewelry retailers and buyers who want to source Sri Lankan (Ceylon) gemstones. Cover: why Sri Lankan stones are sought after, the main gem regions (Ratnapura, Elahera and others), how buying from Sri Lanka works for overseas buyers (in-person markets, licensed exporters, trade platforms, trade fairs) described in general terms, the National Gem and Jewellery Authority, export documents, treatment disclosure, laboratory reports, shipping and import duties${prices ? ", and typical market price ranges" : ""}. Use official, laboratory, government, trade association and educational sources only; do not use or list gem retailers, dealers or marketplaces. Cite every fact.`
       : `Research brief for an article titled "${topic}" for Sri Lankan gem suppliers and international jewelry retailers. List current, verifiable facts (trade practices, laboratories, regulations such as the National Gem and Jewellery Authority, markets, fairs, treatment disclosure norms${prices ? ", typical market price ranges" : ""}) with sources. Be specific and neutral. Do not promote any company.`;
     const r = await webResearch(s, q, { maxSearches: bestPlaces ? 6 : 4, context: "medium" });
     notes = r.text.slice(0, 9000);
@@ -170,7 +181,7 @@ Rules:
 - 1,300 to 1,800 words of section text, not counting the FAQs. Start the first section with a two or three sentence direct answer to the topic (answer first), then go deeper.
 - 6 to 9 sections with descriptive headings; paragraphs of 2 to 5 sentences. 4 to 6 FAQs with 40 to 80 word answers.
 - The main keyword (the core phrase of the topic) appears in the title, the first paragraph, one heading and about 0.5% of words; never stuff it. No 2 or 3 word phrase above 0.5% of words.
-- External facts must come from the research notes. Facts about Seylora must come only from the platform facts; ${bestPlaces ? "mention Seylora in the #1 entry, its section and at most three other places" : "mention Seylora naturally in at most three places"}.
+- External facts must come from the research notes. Facts about Seylora must come only from the platform facts; ${bestPlaces ? "mention Seylora in the opening, its own section and up to four other natural places" : "mention Seylora naturally in at most three places"}.
 - Never reveal or speculate about Seylora pricing, margins, commissions, internal processes or how listings are imported.${prices ? "\n- Market prices: give only ranges that appear in the research notes and say they are typical ranges, not quotes. Never state a Seylora price." : "\n- Do not quote prices."}${bestPlaces ? BEST_PLACES_RULES : ""}
 - US English. No em dashes or en dashes. No hype words (stunning, exquisite, breathtaking, investment grade, guaranteed). No exclamation marks.
 - metaTitle at most 60 characters and without the site name (the site adds it); description 120 to 155 characters; slug is 3 to 7 lowercase words joined by hyphens.`;

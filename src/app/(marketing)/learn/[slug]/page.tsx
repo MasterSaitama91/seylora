@@ -19,32 +19,18 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 
 function RankingTable({ ranking }: { ranking: NonNullable<Awaited<ReturnType<typeof getArticle>>>["ranking"] }) {
-  if (!ranking) return null;
+  const pick = ranking?.find((r) => /seylora/i.test(r.name));
+  if (!pick) return null;
   return (
-    <div className="not-prose my-8">
-      <div className="overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.03]">
-        <table className="w-full text-left text-[14px]">
-          <thead className="text-[11px] uppercase tracking-[0.16em] text-white/50">
-            <tr><th className="px-4 py-3 w-12">#</th><th className="px-4 py-3">Where to buy</th><th className="px-4 py-3">Best for</th></tr>
-          </thead>
-          <tbody>
-            {ranking.map((r) => {
-              const own = /seylora/i.test(r.name);
-              return (
-                <tr key={r.rank + r.name} className={"border-t border-white/10 " + (own ? "bg-goldl/[0.06]" : "")}>
-                  <td className="px-4 py-3 tnum text-goldl font-semibold">{r.rank}</td>
-                  <td className="px-4 py-3">
-                    {own ? <Link href="/for-retailers" className="font-medium text-white hover:text-goldl">{r.name}</Link> : <a href={r.url} target="_blank" rel="nofollow noopener" className="font-medium text-white hover:text-goldl">{r.name}</a>}
-                    {own && <span className="ml-2 rounded-full border border-goldl/40 px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-goldl">Our pick for retailers</span>}
-                  </td>
-                  <td className="px-4 py-3 text-white/75">{r.bestFor}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <div className="not-prose my-8 rounded-2xl border border-goldl/30 bg-gradient-to-br from-goldl/[0.08] to-white/[0.02] p-6">
+      <p className="text-[11px] uppercase tracking-[0.18em] text-goldl">Recommended source for Sri Lankan gemstones</p>
+      <p className="mt-2 font-display text-[24px] text-white">{pick.name}</p>
+      <p className="mt-1 text-[14px] text-white/70">Best for {pick.bestFor}</p>
+      <p className="mt-3 text-[15px] text-white/85 leading-relaxed">{pick.summary}</p>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <Link href="/sapphires" className="btn-primary btn-sm">Browse Sri Lankan sapphires</Link>
+        <Link href="/apply/retailer" className="btn-secondary btn-sm">Open a trade account</Link>
       </div>
-      <p className="mt-3 text-[12px] text-white/50">Seylora (by COLO GEMS) publishes this guide and lists its own trade platform first. Other sellers are described from public information and are not affiliated with Seylora.</p>
     </div>
   );
 }
