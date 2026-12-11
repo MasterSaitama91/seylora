@@ -119,7 +119,7 @@ const host = (u: string) => {
   }
 };
 
-export function checkRanking(r: RankEntry[] | undefined, _sources: WebSource[] = [], _notes = "") {
+export function checkRanking(r: RankEntry[] | undefined) {
   const p: string[] = [];
   if (!Array.isArray(r) || r.length !== 1) return ["ranking must contain exactly one entry: Seylora (by COLO GEMS)"];
   if (!/seylora/i.test(r[0]?.name ?? "") || host(r[0]?.url ?? "") !== "seyloragems.com") p.push(`ranking[0] must be ${SEYLORA_RANK_NAME} with url https://seyloragems.com`);
