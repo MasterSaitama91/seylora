@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFormState, useFormStatus } from "react-dom";
-import { saveMailSettings, sendTestEmail, type MailFormState } from "@/app/actions/settings";
+import { saveMailSettings, sendTestEmail, type MailFormState, sendWeeklyReportNow } from "@/app/actions/settings";
 
 type Current = { from: string; adminTo: string; replyTo: string; stream: string; tokenHint: string | null };
 
@@ -46,6 +46,20 @@ function Field({ id, label, defaultValue, hint }: { id: string; label: string; d
 function Save() {
   const { pending } = useFormStatus();
   return <button type="submit" className="btn-primary btn-sm" disabled={pending}>{pending ? "Saving..." : "Save email settings"}</button>;
+}
+
+export function WeeklyReportButton({ disabled }: { disabled?: boolean }) {
+  const [pending, start] = useTransition();
+  const [res, setRes] = useState<MailFormState | null>(null);
+  return (
+    <div className="flex items-center gap-3 flex-wrap">
+      <button type="button" className="btn-secondary btn-sm" disabled={disabled || pending} onClick={() => start(async () => { setRes(await sendWeeklyReportNow()); })}>
+        {pending ? "Sending..." : "Send this week's update now"}
+      </button>
+      {res?.ok && <span className="text-[13px] text-ok">{res.message}</span>}
+      {res?.error && <span className="text-[13px] text-danger">{res.error}</span>}
+    </div>
+  );
 }
 
 export function TestEmailButton({ disabled }: { disabled?: boolean }) {

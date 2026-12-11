@@ -18,6 +18,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     { href: "/admin", label: "Control room" },
     { href: "/admin/inbox", label: "Inbox", badge: unread },
     { href: "/admin/ai", label: "AI agent" },
+    { href: "/admin/guides", label: "Guides (blog)" },
     { href: "/admin/analytics", label: "Analytics" },
     { href: "/admin/feeds", label: "Feeds", badge: failedFeeds },
     { href: "/admin/inventory", label: "Inventory", badge: review },

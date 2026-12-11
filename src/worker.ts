@@ -13,6 +13,7 @@ import { runFeedSync } from "./lib/feeds/importer";
 import { importGemstoneMedia } from "./lib/media";
 import { expireHolds } from "./lib/inventory";
 import { runAgent } from "./lib/agent";
+import { sendWeeklyReport } from "./lib/weekly-report";
 
 const WORKER_ID = `worker-${process.pid}`;
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), "[worker]", ...a);
@@ -146,6 +147,10 @@ async function main() {
       log("cron error", e);
     }
   });
+  // Weekly leads and chats email: Mondays 8:00 New York time (skips if already sent in the last 6 days).
+  cron.schedule("0 8 * * 1", () => {
+    sendWeeklyReport().then((r) => log("weekly report", r.reason)).catch((e) => log("weekly report failed", e));
+  }, { timezone: "America/New_York" });
   await enqueueDueFeeds();
   await loop();
 }

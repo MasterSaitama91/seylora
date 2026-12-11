@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getMailSettings } from "@/lib/email";
 import { fmtDate } from "@/lib/catalog";
-import { MailSettingsForm, TestEmailButton } from "@/components/app/MailSettingsForm";
+import { MailSettingsForm, TestEmailButton, WeeklyReportButton } from "@/components/app/MailSettingsForm";
 import { AiSettingsPanel } from "@/components/app/AiSettingsPanel";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +32,13 @@ export default async function Page() {
             <p className="text-[13px] text-slate">Goes to you and the admin alert recipients.</p>
           </div>
           <TestEmailButton disabled={!s.token} />
+        </div>
+        <div className="mt-6 pt-6 border-t border-white/[0.08] flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <p className="font-medium text-white">Weekly leads and chats update</p>
+            <p className="text-[13px] text-slate">Every Monday 8:00 New York time to {s.adminTo.join(", ")}: new applications, inbox conversations and website chats from the last 7 days.</p>
+          </div>
+          <WeeklyReportButton disabled={!s.token} />
         </div>
       </section>
       <section className="panel overflow-hidden">

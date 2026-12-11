@@ -55,3 +55,11 @@ export async function sendTestEmail(): Promise<MailFormState> {
   if (r.ok) return { ok: true, message: "Test email sent to " + to.join(", ") + "." };
   return { error: r.skipped ? "Not sent: " + (r.error ?? "email is not configured") + "." : "Postmark said: " + r.error };
 }
+
+export async function sendWeeklyReportNow(): Promise<MailFormState> {
+  const u = await requireSuperAdmin();
+  const { sendWeeklyReport } = await import("@/lib/weekly-report");
+  const r = await sendWeeklyReport({ force: true });
+  await audit("report.weekly.manual", { actorId: u.id, targetType: "Email", targetId: "weekly-report", meta: r });
+  return r.sent ? { ok: true, message: `Weekly update ${r.reason} (${r.leads} leads, ${r.chats} chats).` } : { error: "Not sent: " + r.reason };
+}
