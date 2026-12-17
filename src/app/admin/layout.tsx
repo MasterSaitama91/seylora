@@ -26,6 +26,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     { href: "/admin/orders", label: "Orders" },
     { href: "/admin/suppliers", label: "Suppliers", badge: applicants },
     { href: "/admin/retailers", label: "Retailers" },
+    ...(user.role === "SUPERADMIN" ? [{ href: "/admin/accounts", label: "Accounts" }] : []),
     { href: "/admin/pricing", label: "Pricing" },
     { href: "/admin/audit", label: "Audit log" },
     { href: "/admin/settings", label: "Settings" },

@@ -18,6 +18,8 @@ export default async function Page() {
     feeds.set(c.orgId, { url: token ? feedUrl(token) : null, fullMediaOnly: m?.fullMediaOnly ?? true, fetches: m?.fetches ?? 0, lastFetchAt: m?.lastFetchAt ?? null, lastRows: m?.lastRows ?? null });
   }
   return (
+    <div className="grid gap-3">
+    {u?.role === "SUPERADMIN" && <div className="flex justify-end"><a href="/admin/accounts?type=RETAILER" className="btn-secondary btn-sm">+ Create retailer account</a></div>}
     <div className="panel overflow-x-auto">
       <table className="table min-w-[1280px]">
         <thead><tr><th>Organization</th><th>Contact</th><th>Status</th><th>Application</th><th>Activity</th><th>CSV feed</th><th>Applied</th><th></th></tr></thead>
@@ -37,6 +39,7 @@ export default async function Page() {
           {orgs.length === 0 && <tr><td colSpan={8} className="p-8 text-center text-slate">No retailers yet.</td></tr>}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }
